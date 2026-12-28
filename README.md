@@ -1,12 +1,5 @@
 # OLED
 
- ____  _   _ ____   ___   ____ _        _    ____  
-/ ___|| | | |  _ \ / _ \ / ___| |      / \  |  _ \ 
-\___ \| | | | | | | | | | |   | |     / _ \ | |_) |
- ___) | |_| | |_| | |_| | |___| |___ / ___ \|  __/ 
-|____/ \___/|____/ \___/ \____|_____/_/   \_\_|    
-
-
 A small OLED anti-die util for Win 11.
 
 OLED turns `\\.\DISPLAY1` black after two mins of inactivity on that display. Activity on other monitors does not reset the timer or wake the OLED.
