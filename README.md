@@ -1,12 +1,19 @@
 # OLED
 
-A small OLED screen-blanking utility for Windows 11.
+  ___ _   _ ___   ___   ___ _      _   ___ 
+ / __| | | |   \ / _ \ / __| |    /_\ | _ \
+ \__ \ |_| | |) | (_) | (__| |__ / _ \|  _/
+ |___/\___/|___/ \___/ \___|____/_/ \_\_|  
 
-OLED turns `\\.\DISPLAY1` black after two minutes of inactivity on that display. Activity on other monitors does not reset the timer or wake the OLED.
+
+
+A small OLED anti-die util for Win 11.
+
+OLED turns `\\.\DISPLAY1` black after two mins of inactivity on that display. Activity on other monitors does not reset the timer or wake the OLED.
 
 ## Usage
 
-1. Download `OLED-Idle-Saver.exe` from **Releases**.
+1. Download `OLED.exe` from **Releases**.
 2. Make sure Windows identifies your OLED as `\\.\DISPLAY1`.
 3. Run the executable. The idle timer starts when the app launches.
 
