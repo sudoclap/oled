@@ -1,0 +1,14 @@
+# Build output
+*.exe
+*.test
+*.out
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
