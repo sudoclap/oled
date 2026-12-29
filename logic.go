@@ -41,12 +41,20 @@ type rawKeyboard struct {
 	Extra    uint32
 }
 
+type lowLevelKeyboardData struct {
+	VirtualKey uint32
+	ScanCode   uint32
+	Flags      uint32
+	Time       uint32
+	ExtraInfo  uintptr
+}
+
 const (
 	wakeKeySpace  uint16 = 0x20
 	wakeKeyEscape uint16 = 0x1B
 )
 
-// isWakeKey defines the explicit keyboard keys requested to dismiss the OLED overlay.
+// isWakeKey identifies the two keys that dismiss the OLED overlay.
 func isWakeKey(vk uint16) bool {
 	return vk == wakeKeySpace || vk == wakeKeyEscape
 }

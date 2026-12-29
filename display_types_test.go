@@ -1,0 +1,43 @@
+package main
+
+import (
+	"testing"
+	"unsafe"
+)
+
+func TestDisplayConfigStructureLayouts(t *testing.T) {
+	checks := []struct {
+		name string
+		got  uintptr
+		want uintptr
+	}{
+		{"DISPLAYCONFIG_DEVICE_INFO_HEADER", unsafe.Sizeof(displayConfigDeviceInfoHeader{}), 20},
+		{"DISPLAYCONFIG_PATH_SOURCE_INFO", unsafe.Sizeof(displayConfigPathSourceInfo{}), 20},
+		{"DISPLAYCONFIG_PATH_TARGET_INFO", unsafe.Sizeof(displayConfigPathTargetInfo{}), 48},
+		{"DISPLAYCONFIG_PATH_INFO", unsafe.Sizeof(displayConfigPathInfo{}), 72},
+		{"DISPLAYCONFIG_MODE_INFO", unsafe.Sizeof(displayConfigModeInfo{}), 64},
+		{"DISPLAYCONFIG_SOURCE_DEVICE_NAME", unsafe.Sizeof(displayConfigSourceDeviceName{}), 84},
+		{"DISPLAYCONFIG_TARGET_DEVICE_NAME", unsafe.Sizeof(displayConfigTargetDeviceName{}), 420},
+	}
+	for _, check := range checks {
+		if check.got != check.want {
+			t.Errorf("%s size = %d, want %d", check.name, check.got, check.want)
+		}
+	}
+}
+
+func TestMonitorIdentityPrefersDevicePath(t *testing.T) {
+	got := monitorIdentityKey(`\\?\DISPLAY#LGD1234#abc`, `\\.\DISPLAY2`, 0x1E6D, 0x1234)
+	want := `PATH:\\?\display#lgd1234#abc`
+	if got != want {
+		t.Fatalf("monitorIdentityKey() = %q, want %q", got, want)
+	}
+}
+
+func TestMonitorIdentityFallsBackToEDID(t *testing.T) {
+	got := monitorIdentityKey("", `\\.\DISPLAY2`, 0x1E6D, 0x1234)
+	want := `EDID:1E6D:1234:\\.\display2`
+	if got != want {
+		t.Fatalf("monitorIdentityKey() = %q, want %q", got, want)
+	}
+}

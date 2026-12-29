@@ -59,4 +59,7 @@ func TestRawInputWin64Layouts(t *testing.T) {
 	if unsafe.Sizeof(rawKeyboard{}) != 16 {
 		t.Fatalf("RAWKEYBOARD layout = %d bytes, want 16", unsafe.Sizeof(rawKeyboard{}))
 	}
+	if unsafe.Sizeof(lowLevelKeyboardData{}) != 24 {
+		t.Fatalf("KBDLLHOOKSTRUCT layout = %d bytes, want 24", unsafe.Sizeof(lowLevelKeyboardData{}))
+	}
 }

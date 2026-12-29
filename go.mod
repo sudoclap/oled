@@ -1,3 +1,3 @@
-module oled-idle-saver
+module github.com/sudoclap/oled
 
 go 1.22
