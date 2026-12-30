@@ -6,55 +6,79 @@ import (
 	"time"
 )
 
-func TestParticleAnimatorCreatesThreeParticlesInsideDisplay(t *testing.T) {
-	animator := newParticleAnimator(3440, 1440)
-	if len(animator.particles) != particleCount {
-		t.Fatalf("particle count = %d, want %d", len(animator.particles), particleCount)
+func TestCometAnimatorCreatesFourCometsInsideDisplay(t *testing.T) {
+	animator := newCometAnimatorWithSeed(3440, 1440, 42)
+	if len(animator.comets) != cometCount {
+		t.Fatalf("comet count = %d, want %d", len(animator.comets), cometCount)
 	}
-	for i, p := range animator.particles {
-		if p.X < 0 || p.X >= 3440 || p.Y < 0 || p.Y >= 1440 {
-			t.Fatalf("particle %d spawned outside the display: %+v", i, p)
+	for i, c := range animator.comets {
+		if c.X < 0 || c.X >= 3440 || c.Y < 0 || c.Y >= 1440 {
+			t.Fatalf("comet %d spawned outside display: %+v", i, c)
 		}
-		if p.LifeSeconds < 7 || p.LifeSeconds > 15 {
-			t.Fatalf("particle %d lifetime out of bounds: %.2f", i, p.LifeSeconds)
+		if c.LifeSeconds < 9 || c.LifeSeconds > 16 {
+			t.Fatalf("comet %d lifetime out of bounds: %.2f", i, c.LifeSeconds)
+		}
+		if c.TailLength < 28 || c.TailLength > 44 {
+			t.Fatalf("comet %d tail length out of bounds: %.2f", i, c.TailLength)
+		}
+		if c.Radius < 1.8 || c.Radius > 2.2 {
+			t.Fatalf("comet %d radius out of bounds: %.2f", i, c.Radius)
+		}
+		if speed := math.Hypot(c.VelocityX, c.VelocityY); speed < 16 || speed > 28 {
+			t.Fatalf("comet %d speed out of bounds: %.2f", i, speed)
 		}
 	}
 }
 
-func TestParticleBrightnessFadesInAndOut(t *testing.T) {
-	p := particle{AgeSeconds: 0, LifeSeconds: 10}
-	if got := p.brightness(); got != 0 {
-		t.Fatalf("new particle brightness = %.2f, want 0", got)
-	}
-	p.AgeSeconds = 1.8
-	if got := p.brightness(); math.Abs(got-1) > 0.0001 {
-		t.Fatalf("particle brightness after fade-in = %.2f, want 1", got)
-	}
-	p.AgeSeconds = 9.5
-	if got := p.brightness(); math.Abs(got-0.2) > 0.0001 {
-		t.Fatalf("particle brightness during fade-out = %.2f, want 0.2", got)
+func TestCometSpawnPointsAreDistributed(t *testing.T) {
+	animator := newCometAnimatorWithSeed(3440, 1440, 42)
+	minimumDistance := 100.0
+	for i := range animator.comets {
+		for j := i + 1; j < len(animator.comets); j++ {
+			a := animator.comets[i]
+			b := animator.comets[j]
+			distance := math.Hypot(a.X-b.X, a.Y-b.Y)
+			if distance < minimumDistance {
+				t.Fatalf("comets %d and %d spawned too close: %.1f px", i, j, distance)
+			}
+		}
 	}
 }
 
-func TestParticleAnimatorAdvances(t *testing.T) {
-	animator := newParticleAnimator(1920, 1080)
-	before := animator.particles[0]
+func TestCometBrightnessFadesInAndOut(t *testing.T) {
+	c := comet{AgeSeconds: 0, LifeSeconds: 12}
+	if got := c.brightness(); got != 0 {
+		t.Fatalf("new comet brightness = %.2f, want 0", got)
+	}
+	c.AgeSeconds = cometFadeIn
+	if got := c.brightness(); math.Abs(got-1) > 0.0001 {
+		t.Fatalf("brightness after fade-in = %.2f, want 1", got)
+	}
+	c.AgeSeconds = c.LifeSeconds - cometFadeOut/2
+	if got := c.brightness(); math.Abs(got-0.5) > 0.0001 {
+		t.Fatalf("brightness during fade-out = %.2f, want 0.5", got)
+	}
+}
+
+func TestCometAnimatorAdvances(t *testing.T) {
+	animator := newCometAnimatorWithSeed(1920, 1080, 7)
+	before := animator.comets[0]
 	animator.advance(250 * time.Millisecond)
-	after := animator.particles[0]
+	after := animator.comets[0]
 	if before.X == after.X && before.Y == after.Y {
-		t.Fatal("particle did not move after an animation step")
+		t.Fatal("comet did not move after an animation step")
 	}
 }
 
-func TestAmbientPaletteIsSubdued(t *testing.T) {
+func TestAmbientPaletteIsMuted(t *testing.T) {
 	for i, c := range ambientPalette {
-		if c.R > 40 || c.G > 40 || c.B > 40 {
-			t.Fatalf("palette entry %d exceeds the low-intensity ceiling: %+v", i, c)
+		if c.R > 28 || c.G > 28 || c.B > 28 {
+			t.Fatalf("palette entry %d exceeds the 28/255 channel ceiling: %+v", i, c)
 		}
 	}
 }
 
-func TestParticleAnimatorAdaptsToCommonAspectRatios(t *testing.T) {
+func TestCometAnimatorAdaptsToCommonAspectRatios(t *testing.T) {
 	formats := []struct {
 		name          string
 		width, height int32
@@ -66,41 +90,67 @@ func TestParticleAnimatorAdaptsToCommonAspectRatios(t *testing.T) {
 	}
 	for _, format := range formats {
 		t.Run(format.name, func(t *testing.T) {
-			animator := newParticleAnimator(format.width, format.height)
-			animator.advance(500 * time.Millisecond)
-			for i, p := range animator.particles {
-				if p.X < 0 || p.X >= float64(format.width) || p.Y < 0 || p.Y >= float64(format.height) {
-					t.Fatalf("particle %d outside %s bounds: %+v", i, format.name, p)
+			animator := newCometAnimatorWithSeed(format.width, format.height, 99)
+			for range 100 {
+				animator.advance(66 * time.Millisecond)
+			}
+			for i, c := range animator.comets {
+				if c.X < 0 || c.X >= float64(format.width) || c.Y < 0 || c.Y >= float64(format.height) {
+					t.Fatalf("comet %d outside %s bounds: %+v", i, format.name, c)
 				}
 			}
 		})
 	}
 }
 
-func TestParticleDamageRegionsStayLocal(t *testing.T) {
-	animator := newParticleAnimator(3440, 1440)
+func TestCometDamageRegionsStayLocal(t *testing.T) {
+	animator := newCometAnimatorWithSeed(3440, 1440, 123)
 	regions := animator.advance(66 * time.Millisecond)
 	for i, region := range regions {
 		if region.Right == 0 && region.Bottom == 0 {
 			continue
 		}
-		if region.Right-region.Left > 100 || region.Bottom-region.Top > 100 {
+		if region.Right-region.Left > 180 || region.Bottom-region.Top > 100 {
 			t.Fatalf("damage region %d is unexpectedly large: %+v", i, region)
 		}
 	}
 }
 
-func TestParticleRespawnInvalidatesOldAndNewLocations(t *testing.T) {
-	animator := newParticleAnimator(1000, 700)
-	animator.particles[0].X = 0.1
-	animator.particles[0].Y = 300
-	animator.particles[0].VelocityX = -8
-	animator.particles[0].VelocityY = 0
-	regions := animator.advance(66 * time.Millisecond)
-	if regions[0].Right <= regions[0].Left || regions[0].Bottom <= regions[0].Top {
-		t.Fatal("old particle location was not marked dirty")
+func TestCometRespawnInvalidatesOldAndNewLocations(t *testing.T) {
+	animator := newCometAnimatorWithSeed(1000, 700, 1234)
+	animator.comets[0] = comet{
+		X: 0.1, Y: 300, VelocityX: -20, VelocityY: 0,
+		AgeSeconds: 1, LifeSeconds: 10, TailLength: 40, Color: ambientPalette[0],
 	}
-	if regions[1].Right <= regions[1].Left || regions[1].Bottom <= regions[1].Top {
-		t.Fatal("new particle location was not marked dirty")
+	regions := animator.advance(66 * time.Millisecond)
+	for _, index := range []int{0, 1} {
+		region := regions[index]
+		if region.Right <= region.Left || region.Bottom <= region.Top {
+			t.Fatalf("respawn region %d was not marked dirty: %+v", index, region)
+		}
+	}
+}
+
+func TestCometBoundsAreClippedToDisplay(t *testing.T) {
+	c := comet{X: 1, Y: 1, VelocityX: -20, VelocityY: -20, TailLength: 60}
+	bounds := cometBounds(c, 100, 80)
+	if bounds.Left < 0 || bounds.Top < 0 || bounds.Right > 100 || bounds.Bottom > 80 {
+		t.Fatalf("comet bounds were not clipped: %+v", bounds)
+	}
+}
+
+func TestCometTrailIsBehindDirection(t *testing.T) {
+	c := comet{X: 100, Y: 100, VelocityX: 10, VelocityY: 0, TailLength: 50}
+	p := cometTrailPoint(c, 1)
+	if p.X >= int32(c.X) || p.Y != int32(c.Y) {
+		t.Fatalf("trail point is not behind comet: %+v", p)
+	}
+}
+
+func TestEstimatedIlluminatedFootprintIsSmall(t *testing.T) {
+	const width, height = 1280, 720
+	coverage := float64(estimatedLitPixelsPerFrame()) / float64(width*height) * 100
+	if coverage > 0.05 {
+		t.Fatalf("estimated lit footprint is %.4f%%, want <= 0.05%%", coverage)
 	}
 }

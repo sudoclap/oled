@@ -1,16 +1,16 @@
 //go:build windows
 
 // OLED is a small, offline Windows utility that protects one selected monitor
-// with a black background and a few dim, moving ambient particles.
+// with a black background and a few dim, moving ambient comets.
 // It uses the Windows display and input APIs directly; no external modules,
 // network access, telemetry, services, or registry writes are required.
 
 package main
 
 import (
-	"fmt"
-	"math"
+	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -69,18 +69,23 @@ const (
 
 	wmAppDismissOverlay = 0x8001
 	wmAppReleaseHook    = 0x8002
+	wmAppTray           = 0x8014
 	whKeyboardLL        = 13
 
-	monitorDefaultToNull = 0
-	idcArrow             = 32512
+	idcArrow = 32512
 
 	mbOK            = 0x00000000
 	mbIconError     = 0x00000010
+	mbIconInfo      = 0x00000040
+	mbIconQuestion  = 0x00000020
+	mbYesNo         = 0x00000004
 	mbSetForeground = 0x00010000
+	idYes           = 6
 
 	timerController    = 1
 	timerAnimation     = 2
 	timerIdentify      = 3
+	timerTrayRestore   = 4
 	identifyDuration   = 1_800
 	pickerIdentifyBase = 1000
 	bnClicked          = 0
@@ -141,17 +146,24 @@ type paintStruct struct {
 type appState struct {
 	controller         uintptr
 	overlay            uintptr
+	ready              bool
+	trayAdded          bool
 	overlayOn          bool
 	picker             uintptr
 	identifyWindow     uintptr
 	identifyText       *uint16
 	keyboardHook       uintptr
 	keyboardHookFailed bool
-	spaceSuppressed    bool
-	escapeSuppressed   bool
+	suppressedKeys     [256]bool
+	altDown            bool
+	ctrlDown           bool
+	winDown            bool
 	rawInputReady      bool
 	lastTargetInputMs  uint64
 	instance           uintptr
+	instanceMutex      uintptr
+	instanceMutexOwned bool
+	taskbarCreatedMsg  uint32
 	blackBrush         uintptr
 	identifyBrush      uintptr
 	target             monitorCandidate
@@ -160,7 +172,7 @@ type appState struct {
 	lastCursor         point
 	cursorKnown        bool
 	previousCursor     uintptr
-	animation          *particleAnimator
+	animation          *cometAnimator
 	rawBuffer          [128]byte
 	candidates         []monitorCandidate
 }
@@ -214,7 +226,6 @@ var (
 	procGetRawInputData              = user32.NewProc("GetRawInputData")
 	procGetCursorPos                 = user32.NewProc("GetCursorPos")
 	procGetCursor                    = user32.NewProc("GetCursor")
-	procMonitorFromWindow            = user32.NewProc("MonitorFromWindow")
 	procSetCursor                    = user32.NewProc("SetCursor")
 	procEnumDisplayMonitors          = user32.NewProc("EnumDisplayMonitors")
 	procGetMonitorInfoW              = user32.NewProc("GetMonitorInfoW")
@@ -225,12 +236,28 @@ var (
 	procSetDCBrushColor              = gdi32.NewProc("SetDCBrushColor")
 	procSetDCPenColor                = gdi32.NewProc("SetDCPenColor")
 	procEllipse                      = gdi32.NewProc("Ellipse")
+	procMoveToEx                     = gdi32.NewProc("MoveToEx")
+	procLineTo                       = gdi32.NewProc("LineTo")
 	procSetTextColor                 = gdi32.NewProc("SetTextColor")
 	procSetBkMode                    = gdi32.NewProc("SetBkMode")
 	procDrawTextW                    = user32.NewProc("DrawTextW")
+	procRegisterWindowMessageW       = user32.NewProc("RegisterWindowMessageW")
+	procCreateMutexW                 = kernel32.NewProc("CreateMutexW")
+	procReleaseMutex                 = kernel32.NewProc("ReleaseMutex")
+	procSleep                        = kernel32.NewProc("Sleep")
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--confirm-exit" {
+		pid, err := strconv.ParseUint(os.Args[2], 10, 32)
+		if err != nil || pid == 0 {
+			showError("The exit confirmation helper received an invalid process ID.", err)
+			return
+		}
+		runExitConfirmationHelper(uint32(pid))
+		return
+	}
+
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -242,16 +269,38 @@ func main() {
 	windowProcCallback = syscall.NewCallback(windowProc)
 	keyboardHookCallback = syscall.NewCallback(lowLevelKeyboardProc)
 
+	taskbarMessageName, _ := syscall.UTF16PtrFromString("TaskbarCreated")
+	taskbarMessage, _, taskbarErr := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(taskbarMessageName)))
+	runtime.KeepAlive(taskbarMessageName)
+	if taskbarMessage == 0 {
+		showError("Could not register the Windows taskbar restart notification.", taskbarErr)
+		return
+	}
+	state.taskbarCreatedMsg = uint32(taskbarMessage)
+
 	const perMonitorAwareV2 = ^uintptr(3) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
 	if oldContext, _, callErr := procSetThreadDpiAwarenessContext.Call(perMonitorAwareV2); oldContext == 0 {
 		showError("Could not enable per-monitor DPI awareness. OLED stopped to avoid covering the wrong display.", callErr)
 		return
 	}
 
-	if existing, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(classNamePtr)), uintptr(unsafe.Pointer(titlePtr))); existing != 0 {
-		procPostMessageW.Call(existing, wmClose, 0, 0)
+	ownsMutex, mutexErr := acquireSingleInstanceMutex()
+	if mutexErr != nil {
+		showError("Could not establish the OLED single-instance lock.", mutexErr)
 		return
 	}
+	if !ownsMutex {
+		controller := waitForControllerWindow()
+		if controller == 0 {
+			closeInstanceMutexHandle()
+			showError("Another OLED instance owns the application lock, but its controller window could not be found. No second instance was started.", nil)
+			return
+		}
+		handleExistingInstance(controller)
+		closeInstanceMutexHandle()
+		return
+	}
+	defer releaseInstanceMutex()
 
 	instance, _, _ := procGetModuleHandleW.Call(0)
 	state.instance = instance
@@ -346,20 +395,24 @@ func main() {
 	state.candidates = candidates
 
 	cfg, cfgErr := loadAppConfig()
-	if cfgErr == nil && cfg.MonitorIdentity != "" {
+	if cfgErr != nil {
+		showError("Could not read the OLED configuration. No existing configuration was changed. Check or remove %LOCALAPPDATA%\\OLED\\config.json, then start OLED again.\n\n"+cfgErr.Error(), nil)
+		cleanup()
+		return
+	}
+	if cfg.MonitorIdentity != "" {
 		if candidate, found := findCandidateByIdentity(candidates, cfg.MonitorIdentity); found {
 			setTarget(candidate)
+			activateMonitoringUX()
 		} else if !showDisplayPicker() {
 			showError("The saved OLED monitor is not connected, and the display selector could not be opened.", nil)
 			cleanup()
 			return
 		}
-	} else {
-		if !showDisplayPicker() {
-			showError("The display selector could not be opened.", nil)
-			cleanup()
-			return
-		}
+	} else if !showDisplayPicker() {
+		showError("The display selector could not be opened.", nil)
+		cleanup()
+		return
 	}
 
 	var message msg
@@ -375,10 +428,26 @@ func main() {
 }
 
 func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
+	if state.taskbarCreatedMsg != 0 && message == state.taskbarCreatedMsg && hwnd == state.controller {
+		state.trayAdded = false
+		if !addTrayIcon() {
+			procSetTimer.Call(state.controller, timerTrayRestore, 1_000, 0)
+		} else {
+			updateTrayStatus()
+		}
+		return 0
+	}
 	switch message {
 	case wmTimer:
 		if hwnd == state.controller && wParam == timerController {
 			checkTargetInactivity()
+			return 0
+		}
+		if hwnd == state.controller && wParam == timerTrayRestore {
+			if addTrayIcon() {
+				procKillTimer.Call(state.controller, timerTrayRestore)
+				updateTrayStatus()
+			}
 			return 0
 		}
 		if hwnd == state.overlay && wParam == timerAnimation && state.overlayOn {
@@ -417,8 +486,18 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 			return 0
 		}
 	case wmAppReleaseHook:
-		if hwnd == state.controller && !state.overlayOn && !hasSuppressedWakeKey() {
+		if hwnd == state.controller && !state.overlayOn && !hasSuppressedKeys() {
 			removeKeyboardHook()
+			return 0
+		}
+	case wmAppTray:
+		if hwnd == state.controller {
+			switch uint32(lParam) {
+			case wmRButtonUp:
+				showTrayMenu()
+			case wmLButtonDblClk:
+				showStatusDialog()
+			}
 			return 0
 		}
 	case wmDisplayChange:
@@ -455,6 +534,7 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		}
 		if hwnd == state.controller {
 			procKillTimer.Call(hwnd, timerController)
+			procKillTimer.Call(hwnd, timerTrayRestore)
 			hideOverlay()
 			procDestroyWindow.Call(hwnd)
 			return 0
@@ -473,6 +553,7 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 			return 0
 		}
 		if hwnd == state.controller {
+			removeTrayIcon()
 			state.controller = 0
 			procPostQuitMessage.Call(0)
 			return 0
@@ -516,340 +597,6 @@ func checkTargetInactivity() {
 	showOverlay()
 }
 
-func registerRawInput() bool {
-	devices := [2]rawInputDevice{
-		{UsagePage: rawInputDevicePage, Usage: rawInputUsageMouse, Flags: rawInputSink, Target: state.controller},
-		{UsagePage: rawInputDevicePage, Usage: rawInputUsageKeyboard, Flags: rawInputSink, Target: state.controller},
-	}
-	ok, _, _ := procRegisterRawInputDevices.Call(
-		uintptr(unsafe.Pointer(&devices[0])), uintptr(len(devices)), unsafe.Sizeof(devices[0]),
-	)
-	runtime.KeepAlive(devices)
-	state.rawInputReady = ok != 0
-	return state.rawInputReady
-}
-
-func handleRawInput(handle uintptr) {
-	if !state.rawInputReady || handle == 0 {
-		return
-	}
-	headerSize := uint32(unsafe.Sizeof(rawInputHeader{}))
-	bufferSize := uint32(len(state.rawBuffer))
-	read, _, _ := procGetRawInputData.Call(
-		handle, ridInput, uintptr(unsafe.Pointer(&state.rawBuffer[0])),
-		uintptr(unsafe.Pointer(&bufferSize)), uintptr(headerSize),
-	)
-	if read == uintptr(0xFFFFFFFF) || read < uintptr(headerSize) {
-		return
-	}
-	buffer := state.rawBuffer[:]
-	header := (*rawInputHeader)(unsafe.Pointer(&buffer[0]))
-	if header.Size < headerSize || header.Size > uint32(read) {
-		return
-	}
-	unionOffset := uintptr(unsafe.Sizeof(rawInputHeader{}))
-
-	switch header.Type {
-	case rawInputTypeMouse:
-		if header.Size < uint32(unionOffset+unsafe.Sizeof(rawMouse{})) {
-			return
-		}
-		mouse := (*rawMouse)(unsafe.Pointer(&buffer[unionOffset]))
-		if mouse.LastX != 0 || mouse.LastY != 0 || uint16(mouse.Buttons) != 0 {
-			handleTargetMouseActivity()
-		}
-	case rawInputTypeKeyboard:
-		if header.Size < uint32(unionOffset+unsafe.Sizeof(rawKeyboard{})) {
-			return
-		}
-		keyboard := (*rawKeyboard)(unsafe.Pointer(&buffer[unionOffset]))
-		if keyboard.Message == wmKeyDown || keyboard.Message == wmSysKeyDown {
-			handleTargetKeyboardActivity()
-		}
-	}
-}
-
-func handleTargetMouseActivity() {
-	var cursor point
-	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
-		return
-	}
-	state.lastCursor = cursor
-	state.cursorKnown = true
-	if !pointInsideRect(cursor, state.targetRect) {
-		return
-	}
-	state.lastTargetInputMs = tickNow()
-	if state.overlayOn {
-		hideOverlay()
-	}
-}
-
-func primeCursorBaseline() {
-	var cursor point
-	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok != 0 {
-		state.lastCursor = cursor
-		state.cursorKnown = true
-	}
-}
-
-func trackCursorMovement() {
-	var cursor point
-	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
-		return
-	}
-	if !state.cursorKnown {
-		state.lastCursor = cursor
-		state.cursorKnown = true
-		return
-	}
-	moved := cursor != state.lastCursor
-	state.lastCursor = cursor
-	if !moved || !pointInsideRect(cursor, state.targetRect) {
-		return
-	}
-	state.lastTargetInputMs = tickNow()
-	if state.overlayOn {
-		hideOverlay()
-	}
-}
-
-func handleTargetKeyboardActivity() {
-	if foregroundInputTargetsDisplay() {
-		state.lastTargetInputMs = tickNow()
-	}
-}
-
-func lowLevelKeyboardProc(code int32, wParam uintptr, keyboard *lowLevelKeyboardData) uintptr {
-	if code != 0 || keyboard == nil {
-		return callNextKeyboardHook(code, wParam, uintptr(unsafe.Pointer(keyboard)))
-	}
-	vk := uint16(keyboard.VirtualKey)
-	keyDown := wParam == wmKeyDown || wParam == wmSysKeyDown
-	keyUp := wParam == wmKeyUp || wParam == wmSysKeyUp
-
-	if keyDown && isSuppressedWakeKey(vk) {
-		return 1
-	}
-	if keyUp && isSuppressedWakeKey(vk) {
-		clearSuppressedWakeKey(vk)
-		procPostMessageW.Call(state.controller, wmAppReleaseHook, 0, 0)
-		return 1
-	}
-	if keyDown && state.overlayOn && isWakeKey(vk) && foregroundInputTargetsDisplay() {
-		setSuppressedWakeKey(vk)
-		procPostMessageW.Call(state.controller, wmAppDismissOverlay, 0, 0)
-		return 1
-	}
-	return callNextKeyboardHook(code, wParam, uintptr(unsafe.Pointer(keyboard)))
-}
-
-func callNextKeyboardHook(code int32, wParam, lParam uintptr) uintptr {
-	ret, _, _ := procCallNextHookEx.Call(state.keyboardHook, uintptr(code), wParam, lParam)
-	return ret
-}
-
-func setSuppressedWakeKey(vk uint16) {
-	if vk == wakeKeySpace {
-		state.spaceSuppressed = true
-	} else if vk == wakeKeyEscape {
-		state.escapeSuppressed = true
-	}
-}
-
-func clearSuppressedWakeKey(vk uint16) {
-	if vk == wakeKeySpace {
-		state.spaceSuppressed = false
-	} else if vk == wakeKeyEscape {
-		state.escapeSuppressed = false
-	}
-}
-
-func isSuppressedWakeKey(vk uint16) bool {
-	return (vk == wakeKeySpace && state.spaceSuppressed) || (vk == wakeKeyEscape && state.escapeSuppressed)
-}
-
-func hasSuppressedWakeKey() bool {
-	return state.spaceSuppressed || state.escapeSuppressed
-}
-
-func installKeyboardHook() bool {
-	if state.keyboardHook != 0 {
-		return true
-	}
-	hook, _, callErr := procSetWindowsHookExW.Call(whKeyboardLL, keyboardHookCallback, state.instance, 0)
-	if hook == 0 {
-		state.keyboardHookFailed = true
-		showError("Could not install the temporary wake-key hook. The OLED overlay was not shown.", callErr)
-		return false
-	}
-	state.keyboardHook = hook
-	return true
-}
-
-func removeKeyboardHook() {
-	if state.keyboardHook != 0 {
-		procUnhookWindowsHookEx.Call(state.keyboardHook)
-		state.keyboardHook = 0
-	}
-}
-
-func foregroundInputTargetsDisplay() bool {
-	foreground, _, _ := procGetForegroundWindow.Call()
-	if foreground == 0 {
-		return false
-	}
-	foregroundMonitor, _, _ := procMonitorFromWindow.Call(foreground, monitorDefaultToNull)
-	if foregroundMonitor != state.targetMonitor {
-		return false
-	}
-
-	var windowRect rect
-	if ok, _, _ := procGetWindowRect.Call(foreground, uintptr(unsafe.Pointer(&windowRect))); ok != 0 {
-		spansBeyondTarget := windowRect.Left < state.targetRect.Left || windowRect.Top < state.targetRect.Top ||
-			windowRect.Right > state.targetRect.Right || windowRect.Bottom > state.targetRect.Bottom
-		if spansBeyondTarget {
-			var cursor point
-			if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok != 0 && !pointInsideRect(cursor, state.targetRect) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-func showDisplayPicker() bool {
-	if len(state.candidates) == 0 {
-		return false
-	}
-	if state.picker != 0 {
-		procDestroyWindow.Call(state.picker)
-		state.picker = 0
-	}
-	windowHeight := int32(112 + len(state.candidates)*62)
-	pickerTitle, _ := syscall.UTF16PtrFromString("OLED - Select display")
-	picker, _, _ := procCreateWindowExW.Call(
-		wsExAppWindow,
-		uintptr(unsafe.Pointer(pickerClassPtr)),
-		uintptr(unsafe.Pointer(pickerTitle)),
-		wsCaption|wsSysMenu|wsVisible,
-		100, 100, 720, uintptr(windowHeight),
-		0, 0, state.instance, 0,
-	)
-	runtime.KeepAlive(pickerTitle)
-	if picker == 0 {
-		return false
-	}
-	state.picker = picker
-
-	instruction, _ := syscall.UTF16PtrFromString("Choose the OLED monitor. Identify marks the physical screen; candidate numbers are local to this list.")
-	createPickerControl(staticClassPtr, instruction, wsChild|wsVisible, 18, 14, 675, 28, picker, 0)
-
-	for i, candidate := range state.candidates {
-		detail := fmt.Sprintf("Candidate %d  |  %s  |  %d x %d px", i+1, candidate.FriendlyName, candidate.Width, candidate.Height)
-		if candidate.Primary {
-			detail += "  |  primary"
-		}
-		label, _ := syscall.UTF16PtrFromString(detail)
-		y := int32(52 + i*62)
-		createPickerControl(staticClassPtr, label, wsChild|wsVisible, 18, y+5, 425, 30, picker, 0)
-
-		identifyLabel, _ := syscall.UTF16PtrFromString("Identify")
-		identifyID := pickerIdentifyBase + i*2
-		createPickerControl(buttonClassPtr, identifyLabel, wsChild|wsVisible|wsTabStop, 455, y, 92, 32, picker, uintptr(identifyID))
-
-		selectLabel, _ := syscall.UTF16PtrFromString("Use display")
-		selectID := identifyID + 1
-		createPickerControl(buttonClassPtr, selectLabel, wsChild|wsVisible|wsTabStop, 554, y, 125, 32, picker, uintptr(selectID))
-	}
-	procUpdateWindow.Call(picker)
-	return true
-}
-
-func createPickerControl(className, text *uint16, style uintptr, x, y, width, height int32, parent, controlID uintptr) uintptr {
-	window, _, _ := procCreateWindowExW.Call(
-		0,
-		uintptr(unsafe.Pointer(className)),
-		uintptr(unsafe.Pointer(text)),
-		style,
-		uintptr(x), uintptr(y), uintptr(width), uintptr(height),
-		parent, controlID, state.instance, 0,
-	)
-	runtime.KeepAlive(className)
-	runtime.KeepAlive(text)
-	return window
-}
-
-func handlePickerCommand(controlID uint16) {
-	if controlID < pickerIdentifyBase {
-		return
-	}
-	index := int(controlID-pickerIdentifyBase) / 2
-	if index < 0 || index >= len(state.candidates) {
-		return
-	}
-	if (controlID-pickerIdentifyBase)%2 == 0 {
-		showIdentifyMarker(state.candidates[index], index+1)
-		return
-	}
-
-	candidate := state.candidates[index]
-	if err := saveAppConfig(appConfig{MonitorIdentity: candidate.IdentityKey}); err != nil {
-		showError("Could not save the selected monitor. OLED will use it for this session only.\n\n"+err.Error(), nil)
-	}
-	if state.picker != 0 {
-		procDestroyWindow.Call(state.picker)
-		state.picker = 0
-	}
-	setTarget(candidate)
-}
-
-func showIdentifyMarker(candidate monitorCandidate, displayNumber int) {
-	if state.identifyWindow != 0 {
-		procDestroyWindow.Call(state.identifyWindow)
-		state.identifyWindow = 0
-	}
-	label := fmt.Sprintf("OLED DISPLAY CHECK  •  CANDIDATE %d\n%s", displayNumber, candidate.FriendlyName)
-	state.identifyText, _ = syscall.UTF16PtrFromString(label)
-	identifyTitlePtr, _ := syscall.UTF16PtrFromString(identifyWindowTitle)
-	marker, _, _ := procCreateWindowExW.Call(
-		wsExTopmost|wsExToolWindow|wsExNoActivate,
-		uintptr(unsafe.Pointer(classNamePtr)),
-		uintptr(unsafe.Pointer(identifyTitlePtr)),
-		wsPopup,
-		uintptr(candidate.Rect.Left+28), uintptr(candidate.Rect.Top+28), 360, 104,
-		0, 0, state.instance, 0,
-	)
-	runtime.KeepAlive(identifyTitlePtr)
-	if marker == 0 {
-		return
-	}
-	state.identifyWindow = marker
-	procSetWindowPos.Call(marker, hwndTopmost, uintptr(candidate.Rect.Left+28), uintptr(candidate.Rect.Top+28), 360, 104, swpNoActivate|swpShowWindow)
-	procShowWindow.Call(marker, swShowNoActivate)
-	if timer, _, timerErr := procSetTimer.Call(marker, timerIdentify, identifyDuration, 0); timer == 0 {
-		procDestroyWindow.Call(marker)
-		showError("Could not start the display identification timer. The marker was closed.", timerErr)
-		return
-	}
-	procInvalidateRect.Call(marker, 0, 0)
-}
-
-func paintIdentifyWindow(hwnd uintptr) {
-	var ps paintStruct
-	hdc, _, _ := procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-	if hdc == 0 {
-		return
-	}
-	var client rect
-	procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&client)))
-	procFillRect.Call(hdc, uintptr(unsafe.Pointer(&client)), state.identifyBrush)
-	procSetBkMode.Call(hdc, transparent)
-	procSetTextColor.Call(hdc, colorRef(colorRGB{R: 224, G: 239, B: 246}))
-	procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(state.identifyText)), ^uintptr(0), uintptr(unsafe.Pointer(&client)), dtCenter|dtVCenter|dtWordBreak)
-	procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-}
-
 func handleDisplayChange() {
 	hideOverlay()
 	if state.identifyWindow != 0 {
@@ -889,125 +636,21 @@ func findCandidateByIdentity(candidates []monitorCandidate, identity string) (mo
 	return monitorCandidate{}, false
 }
 
-func showOverlay() {
-	if state.overlayOn || state.targetMonitor == 0 {
-		return
-	}
-	width := state.targetRect.Right - state.targetRect.Left
-	height := state.targetRect.Bottom - state.targetRect.Top
-	if width <= 0 || height <= 0 {
-		return
-	}
-	if state.overlay == 0 {
-		overlayTitle, _ := syscall.UTF16PtrFromString(appName)
-		hwnd, _, _ := procCreateWindowExW.Call(
-			wsExTopmost|wsExToolWindow|wsExNoActivate,
-			uintptr(unsafe.Pointer(classNamePtr)),
-			uintptr(unsafe.Pointer(overlayTitle)),
-			wsPopup,
-			uintptr(int64(state.targetRect.Left)), uintptr(int64(state.targetRect.Top)), uintptr(width), uintptr(height),
-			0, 0, state.instance, 0,
-		)
-		runtime.KeepAlive(overlayTitle)
-		if hwnd == 0 {
-			return
-		}
-		state.overlay = hwnd
-	}
-	if !installKeyboardHook() {
-		return
-	}
-
-	state.previousCursor, _, _ = procGetCursor.Call()
-	ok, _, _ := procSetWindowPos.Call(
-		state.overlay, hwndTopmost,
-		uintptr(int64(state.targetRect.Left)), uintptr(int64(state.targetRect.Top)),
-		uintptr(width), uintptr(height), swpNoActivate|swpShowWindow,
-	)
-	if ok == 0 {
-		removeKeyboardHook()
-		state.previousCursor = 0
-		return
-	}
-	state.animation = newParticleAnimator(width, height)
-	state.overlayOn = true
-	procShowWindow.Call(state.overlay, swShowNoActivate)
-	if timer, _, _ := procSetTimer.Call(state.overlay, timerAnimation, uintptr(animationIntervalMs), 0); timer == 0 {
-		hideOverlay()
-		return
-	}
-	procInvalidateRect.Call(state.overlay, 0, 0)
-}
-
-func paintOverlay(hwnd uintptr) {
-	var ps paintStruct
-	hdc, _, _ := procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-	if hdc == 0 {
-		return
-	}
-	procFillRect.Call(hdc, uintptr(unsafe.Pointer(&ps.Paint)), state.blackBrush)
-	if state.animation != nil {
-		drawParticles(hdc, state.animation)
-	}
-	procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-}
-
-func drawParticles(hdc uintptr, animation *particleAnimator) {
-	brush, _, _ := procGetStockObject.Call(stockDCBrush)
-	pen, _, _ := procGetStockObject.Call(stockDCPen)
-	oldBrush, _, _ := procSelectObject.Call(hdc, brush)
-	oldPen, _, _ := procSelectObject.Call(hdc, pen)
-
-	for _, p := range animation.particles {
-		fade := p.brightness()
-		if fade <= 0.01 {
-			continue
-		}
-		cx := int32(math.Round(p.X))
-		cy := int32(math.Round(p.Y))
-		baseRadius := int32(math.Max(1, math.Round(p.Radius)))
-
-		drawParticleDisc(hdc, cx, cy, baseRadius*3, scaledColor(p.Color, fade*0.10))
-		drawParticleDisc(hdc, cx, cy, baseRadius*2, scaledColor(p.Color, fade*0.24))
-		drawParticleDisc(hdc, cx, cy, baseRadius, scaledColor(p.Color, fade*0.55))
-		drawParticleDisc(hdc, cx, cy, 1, scaledColor(p.Color, fade*0.82))
-	}
-
-	procSelectObject.Call(hdc, oldBrush)
-	procSelectObject.Call(hdc, oldPen)
-}
-
-func drawParticleDisc(hdc uintptr, centerX, centerY, radius int32, color colorRGB) {
-	if radius < 1 {
-		radius = 1
-	}
-	colorValue := colorRef(color)
-	procSetDCBrushColor.Call(hdc, colorValue)
-	procSetDCPenColor.Call(hdc, colorValue)
-	left, top := centerX-radius, centerY-radius
-	right, bottom := centerX+radius+1, centerY+radius+1
-	procEllipse.Call(hdc, uintptr(left), uintptr(top), uintptr(right), uintptr(bottom))
-}
-
-func hideOverlay() {
-	if state.overlayOn && state.overlay != 0 {
-		state.overlayOn = false
-		procKillTimer.Call(state.overlay, timerAnimation)
-		procShowWindow.Call(state.overlay, swHide)
-		if state.previousCursor != 0 {
-			procSetCursor.Call(state.previousCursor)
-			state.previousCursor = 0
-		}
-	}
-	state.animation = nil
-	if !hasSuppressedWakeKey() {
-		removeKeyboardHook()
-	}
-}
-
 func cleanup() {
+	removeTrayIcon()
+	if state.controller != 0 {
+		procKillTimer.Call(state.controller, timerController)
+		procKillTimer.Call(state.controller, timerTrayRestore)
+	}
+	if state.overlay != 0 {
+		procKillTimer.Call(state.overlay, timerAnimation)
+	}
+	if state.identifyWindow != 0 {
+		procKillTimer.Call(state.identifyWindow, timerIdentify)
+	}
 	hideOverlay()
 	removeKeyboardHook()
+	unregisterRawInput()
 	for _, hwnd := range []uintptr{state.identifyWindow, state.picker, state.overlay, state.controller} {
 		if hwnd != 0 {
 			procDestroyWindow.Call(hwnd)
@@ -1031,8 +674,4 @@ func showError(message string, err error) {
 	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(caption)), mbOK|mbIconError|mbSetForeground)
 	runtime.KeepAlive(text)
 	runtime.KeepAlive(caption)
-}
-
-func _unusedReferenceForStringPackage() {
-	_ = strings.EqualFold
 }

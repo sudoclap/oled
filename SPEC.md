@@ -10,47 +10,74 @@
 ## Display selection
 
 - Enumerate active display paths with `GetDisplayConfigBufferSizes` and `QueryDisplayConfig`.
-- Retrieve the GDI source name and monitor friendly name/device path with `DisplayConfigGetDeviceInfo`.
+- Retrieve GDI source names and monitor friendly names/device paths with `DisplayConfigGetDeviceInfo`.
 - Correlate GDI source names with `HMONITOR` handles and physical-pixel rectangles from `EnumDisplayMonitors` and `GetMonitorInfoW`.
-- On first run, let the user identify a candidate by briefly showing a small marker on that monitor, then explicitly select it.
+- On first run, let the user identify a candidate with a temporary visual marker and explicitly select it.
 - Persist the selected monitor identity in `%LOCALAPPDATA%\OLED\config.json`.
 - Prefer the monitor device path as the identity key. If unavailable, fall back to EDID identifiers plus the GDI source name, then to the GDI name alone.
-- If the saved identity is not present, ask the user to select again. Never silently fall back to the primary display or a different monitor.
-- Windows does not expose a universally reliable public API that directly maps the display number shown by Settings to a physical monitor. OLED therefore uses an explicit visual identification step instead of assuming `DISPLAY1` means Settings' Display 1.
+- If the saved identity is unavailable, ask the user to select again. Never silently fall back to the primary display or another monitor.
 - In clone/mirror mode, Windows exposes a shared logical display surface; an application cannot blank only one physical panel in that clone group.
 
 ## Screensaver behavior
 
 - Show a borderless, topmost, non-activating overlay over the selected monitor only.
 - Use RGB(0, 0, 0) as the background.
-- Render three small ambient particles in muted colors. Particle positions, directions, lifetimes, and palette choices vary.
-- Particles move slowly, fade in/out, and respawn at new locations. They are not fixed UI elements or persistent trails.
+- Render four moving comets. Each has a small head and a short, one-pixel trail with a gradual intensity falloff.
+- Use a muted palette whose source RGB channels do not exceed 28/255. Fade each comet in and out over its lifetime.
+- Randomize position, direction, speed, lifetime, trail length, and palette selection. Avoid the comet's previous spawn point and nearby active comets where possible.
+- Respawn a comet when its lifetime expires or its head leaves the display bounds.
 - Run the animation at approximately 15 FPS only while the overlay is visible.
-- Particle coordinates are relative to the selected monitor's pixel dimensions; the animation automatically adapts to 16:9, 21:9, 32:9, and other aspect ratios.
-- Activate after 120 seconds without input attributed to the selected monitor.
+- Coordinates and trail lengths are derived from the selected display's pixel dimensions. No fixed aspect-ratio layout is used.
+- Activate after 120 seconds without input attributed to the selected display.
 - Mouse activity on the selected display dismisses the overlay.
-- Space or Escape dismisses the overlay only when the foreground window belongs to the selected display. The matching key-down, repeats, and key-up are consumed.
+- Space or Escape dismisses the overlay when the foreground window is attributed to the selected display. The matching key-down, repeats, and key-up are consumed.
+- While the overlay is visible, ordinary keys directed to an application on the selected display are consumed so they cannot reach the obscured application. Common navigation combinations (Alt+Tab, Alt+Esc, Ctrl+Esc, and Windows-key shortcuts) are passed through.
+- Keyboard input directed to a window on another display is passed through.
 - Activity on other displays must not reset the selected display's idle timer or dismiss the overlay.
-- Dismissing the overlay leaves the background process running. Launching a second instance requests a clean exit.
 
 ## Input attribution
 
 - Register generic mouse and keyboard Raw Input with `RIDEV_INPUTSINK`.
-- Attribute mouse input using the cursor position relative to the selected monitor rectangle.
+- Attribute mouse input using the current cursor position relative to the selected monitor rectangle.
 - Sample cursor position once per second as a low-cost fallback for pointing devices that do not emit conventional Raw Input mouse packets.
 - Attribute keyboard activity to the monitor containing the foreground window. If a window spans displays, use cursor position as a best-effort tie-breaker. Windows does not associate a physical keyboard with a specific monitor.
-- Install a temporary `WH_KEYBOARD_LL` hook only while the overlay is visible. It consumes Space and Escape only when the foreground window belongs to the selected monitor.
+- Install a temporary `WH_KEYBOARD_LL` hook only while the overlay is visible. Keep its callback short and allocation-free. Do not query `GetAsyncKeyState` from the low-level hook callback.
+- Track suppressed key-down events and consume their matching repeats and key-up events so no unmatched key events leak to the foreground application.
 
 ## Rendering and resource use
 
 - Native Win32/GDI rendering; no external graphics engine or asset files.
-- Use stock GDI brush/pen objects for particle drawing and a reusable animator state.
-- Invalidate only the small old/new particle regions between frames; do not repaint the full display for every animation tick.
+- Reuse a fixed-size animator and a small, fixed number of comet states; do not allocate per animation frame.
+- Use stock GDI brush/pen objects for trails and comet heads.
+- Invalidate only the small old/new comet regions between frames; do not repaint the full display on every animation tick.
 - No busy loop. The controller checks inactivity once per second; the animation timer runs at approximately 15 FPS only while visible.
-- All particle positions and color intensities are bounded by the animation logic.
+- The animation's conservative geometric footprint estimate is less than 0.05% of a 1280 × 720 canvas at peak. This is a software geometry estimate, not a photometric or burn-in measurement.
 
 ## OLED considerations
 
-- The black background leaves most OLED subpixels off. The moving particles intentionally illuminate a very small area so users can tell the screensaver is active.
-- The animation is a visual supplement, not a guarantee against burn-in. Keep the monitor's built-in panel-care features enabled.
-- The overlay does not power down the monitor or its electronics. Use standby/display sleep for longer breaks.
+- The black background leaves most OLED subpixels off. The small moving comets intentionally illuminate a limited area so users can tell the screensaver is active.
+- Low brightness, limited illuminated area, and movement reduce unnecessary static exposure; they do not guarantee against burn-in.
+- Keep the monitor's built-in panel-care features enabled. Use standby/display sleep for longer breaks.
+- The overlay does not power down the monitor or its electronics.
+
+## Configuration and local data
+
+- Store the versioned configuration at `%LOCALAPPDATA%\OLED\config.json`.
+- The current schema stores the configuration version and selected monitor identity only.
+- Write updates to a temporary file in the same directory, flush and close it, then rename it over the previous file.
+- Do not store input history, logs, cache, or telemetry.
+- If a configuration file is malformed or newer than the application supports, show an error and do not overwrite it automatically.
+
+## Application lifecycle and visibility
+
+- Enforce one controller instance with a named Windows mutex.
+- After display selection, show a startup confirmation with the selected monitor and two-minute idle timeout.
+- Add a Windows notification-area icon. Its tooltip reflects `Monitoring` or `Screensaver active`.
+- Right-clicking the tray icon opens a menu with current status, `Show status`, and `Exit OLED`; double-clicking opens the status message.
+- Register for the `TaskbarCreated` message and restore the tray icon if Explorer restarts.
+- No autostart entry is created. The controller runs only after the user launches the executable.
+- Starting a second instance asks whether to close the existing instance. If accepted, wait on its Windows process handle and show success only after that process is signaled as terminated.
+- The tray `Exit OLED` action asks for confirmation, starts a short-lived confirmation helper, and waits until the helper has opened a synchronization handle to the controller before requesting shutdown. The helper displays success only after the controller process exits.
+- The final confirmation helper is temporary and exits when the user closes its confirmation dialog. After that dialog is closed, no OLED process remains. If shutdown cannot be verified within 20 seconds, show an error and do not claim success.
+- Shutdown removes the tray icon, stops controller/animation/identification timers, unregisters Raw Input, removes the temporary keyboard hook, hides and destroys overlay/selector/identification/controller windows, and releases GDI brushes.
+- The only persistent application file is `%LOCALAPPDATA%\OLED\config.json`. A temporary `.config-*.tmp` file may exist during an atomic update and is removed on normal completion; a forced process termination during a write may leave such a temporary file.

@@ -1,0 +1,91 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestSaveConfigWritesVersionedFileAtomically(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LOCALAPPDATA", root)
+
+	if err := saveAppConfig(appConfig{MonitorIdentity: "PATH:monitor-a"}); err != nil {
+		t.Fatalf("saveAppConfig() error = %v", err)
+	}
+	path := filepath.Join(root, "OLED", "config.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	var got appConfig
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("config JSON is invalid: %v", err)
+	}
+	if got.Version != currentConfigVersion || got.MonitorIdentity != "PATH:monitor-a" {
+		t.Fatalf("unexpected config: %+v", got)
+	}
+}
+
+func TestLoadLegacyConfig(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LOCALAPPDATA", root)
+	path := filepath.Join(root, "OLED", "config.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"monitor_identity":"PATH:legacy"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := loadAppConfig()
+	if err != nil {
+		t.Fatalf("loadAppConfig() error = %v", err)
+	}
+	if got.Version != currentConfigVersion || got.MonitorIdentity != "PATH:legacy" {
+		t.Fatalf("legacy config was not upgraded in memory: %+v", got)
+	}
+}
+
+func TestLoadRejectsFutureConfigVersion(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LOCALAPPDATA", root)
+	path := filepath.Join(root, "OLED", "config.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"version":999,"monitor_identity":"PATH:future"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadAppConfig(); err == nil {
+		t.Fatal("loadAppConfig() accepted a future configuration version")
+	}
+}
+
+func TestSaveConfigReplacesExistingFileAndLeavesNoTemporaryFile(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LOCALAPPDATA", root)
+
+	if err := saveAppConfig(appConfig{MonitorIdentity: "PATH:old"}); err != nil {
+		t.Fatalf("initial saveAppConfig() error = %v", err)
+	}
+	if err := saveAppConfig(appConfig{MonitorIdentity: "PATH:new"}); err != nil {
+		t.Fatalf("replacement saveAppConfig() error = %v", err)
+	}
+	got, err := loadAppConfig()
+	if err != nil {
+		t.Fatalf("loadAppConfig() error = %v", err)
+	}
+	if got.MonitorIdentity != "PATH:new" {
+		t.Fatalf("config identity = %q, want replacement value", got.MonitorIdentity)
+	}
+
+	matches, err := filepath.Glob(filepath.Join(root, "OLED", ".config-*.tmp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 0 {
+		t.Fatalf("temporary config files were left behind: %v", matches)
+	}
+}

@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.1.4
+
+- Replaced the three-point activity indicator with four ambient comets, each using a short, dim, one-pixel fading trail.
+- Added a conservative geometric estimate and tests for the animation's illuminated pixel footprint.
+- Kept the pure-black background, muted palette, randomized movement, 15 FPS update rate, and small-region invalidation.
+- Added a temporary keyboard shield while the overlay is visible. Space and Escape dismiss the overlay; ordinary keys aimed at the selected display are prevented from reaching the obscured application.
+- Preserved common Windows navigation shortcuts and keyboard input directed to other displays.
+- Improved foreground-window attribution for windows that span multiple monitors.
+- Added a named Windows mutex to prevent concurrent controller instances.
+- Restored the notification-area icon after Windows Explorer restarts.
+- Added a version field to the local configuration and atomic configuration replacement.
+- Split input, overlay rendering, and display-picker code into focused Windows-specific files.
+- Expanded tests for keyboard policy, spanning-window attribution, config migration, atomic writes, comet movement, display formats, and animation bounds.
+- Updated README, technical specification, and manual Windows test guidance.
+
+## v0.1.3
+
+- Added a startup confirmation that explains the selected display, idle timeout, and background behavior.
+- Added a Windows system tray icon with live `Monitoring` / `Screensaver active` status.
+- Added tray actions to show status and exit the application.
+- Changed second-launch behavior to request shutdown, wait for the controller process to terminate, and then show an explicit confirmation.
+- Added a verified tray-exit flow using a short-lived confirmation helper. It reports success only after Windows signals that the controller process has exited.
+- Expanded cleanup to remove the tray icon, stop timers, unregister Raw Input, remove the keyboard hook, destroy windows, and release GDI objects.
+- Documented the single persistent user file: `%LOCALAPPDATA%\OLED\config.json`.
+
 ## v0.1.2
 
 - Replaced the hard-coded `\\.\DISPLAY1` target with active display-path enumeration.
