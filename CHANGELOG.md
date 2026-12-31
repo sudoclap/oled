@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.9 (revision 2) — Visual Polish & Stabilization
+
+- Match the tray ring to the Windows system theme. Keep the file icon unchanged and use teal if Windows gives no preference.
+- Load a fresh icon at the taskbar size and release it after sending it to the shell.
+- Retry failed tray updates for up to ten timer ticks. If the icon cannot be restored, stop monitoring and explain why.
+- Share status and timeout text between the tray and dialogs. Keep the comets, timer, input behavior and saved settings unchanged.
+
 ## v0.1.9 — Ambient Comets Refined
 
 - Give the teal Orbit comet a larger head, a small gap and a curved, tapered trail.

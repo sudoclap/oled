@@ -103,7 +103,8 @@ func showDisplayPicker() bool {
 		return false
 	}
 	const wmSetIcon = 0x80
-	procSendMessageW.Call(state.picker, wmSetIcon, 0, trayIcon())
+	icon, _, _ := procLoadIconW.Call(state.instance, appIconID)
+	procSendMessageW.Call(state.picker, wmSetIcon, 0, icon)
 	procShowWindow.Call(state.picker, 5)
 	return true
 }

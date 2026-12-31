@@ -60,7 +60,7 @@ Record Windows build, monitor models, display topology, and any failures with th
 - [ ] Disconnect the target. Check Waiting for display while the picker is open. Reconnect and verify status.
 - [ ] Simulate a hook installation failure. Expect Monitoring paused and no repeating errors.
 - [ ] Check No is the default in both exit dialogs. Test a blocked helper launch and verify that closing the warning stops monitoring without a success message.
-- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.9-r1.txt` from the unpacked release directory.
+- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.9-r2.txt` from the unpacked release directory.
 
 ## Session and build checks
 
@@ -84,12 +84,20 @@ Record Windows build, monitor models, display topology, and any failures with th
 
 ## Display picker and resources
 
-- [ ] Check About for v0.1.9 (rev. 1) and file properties for 0.1.9.1.
+- [ ] Check About for v0.1.9 (rev. 2) and file properties for 0.1.9.2.
 - [ ] Move the picker between 100%, 150% and 200% displays. Check scrolling, arrow keys, Tab, Identify, Enter and Escape. Cancel must leave the saved choice intact.
 - [ ] Try foreground windows split 60/40, 50/50 and 40/60. Move the pointer before starting the overlay. Verify typing in an empty text editor on the other display.
 - [ ] Compare a minute each of monitoring, active animation and pause. Run `.\tools\Measure-OLED.ps1 -Seconds 60` from PowerShell on the other display. Repeat after 20 start and dismiss cycles. Compare private memory and handles after warm-up. Inspect GDI and USER objects separately in Task Manager.
 
 The optional Windows checks workflow runs only when started manually. It tests a hidden picker with 12 simulated entries, builds and verifies metadata. It does not publish artifacts or exercise real monitors.
+
+## Adaptive tray icons
+
+- [ ] With OLED running, switch Windows from Light to Dark and back. Check the ring on the taskbar and in the overflow panel. Switch only the app theme and verify the ring still follows Windows.
+- [ ] Try a light and a dark contrast theme. Check the four symbols at 100%, 125%, 150% and 200% scaling. The Explorer file icon should stay the same.
+- [ ] Pause monitoring, restart Windows Explorer, then check that one icon returns with the correct symbol and tooltip. Resume and repeat while monitoring.
+- [ ] Compare About, the menu and the tooltip after changing displays or disconnecting the target. Check that the two-minute description agrees with activation.
+- [ ] Repeat 20 theme and status changes. In Task Manager check USER and GDI counts after warm-up. Verify both exit paths.
 
 ## Ambient Comets
 

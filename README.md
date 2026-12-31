@@ -12,7 +12,7 @@
 
 A lightweight screensaver for multi-monitor setups. Keep working on your other displays while four comets drift across your OLED. Look for the teal one from the tray icon.
 
-[Download for Windows 11 x64](https://github.com/sudoclap/oled/releases) · v0.1.9 · [MIT](LICENSE)
+[Download for Windows 11 x64](https://github.com/sudoclap/oled/releases) · v0.1.9 (rev. 2) · [MIT](LICENSE)
 
 ## Give your OLED a break
 
@@ -26,7 +26,7 @@ Already picked a screen? A four-second notice means OLED is running. Use **Chang
 
 ## Coffee break?
 
-Right-click the Orbit Comet icon in the system tray.
+Right-click the Orbit Comet icon in the system tray. The ring follows your Windows theme. A solid teal ring is the fallback.
 
 - **Start screensaver now** skips the wait. **Dismiss screensaver** brings the desktop back.
 - **Pause monitoring** is handy for movies. **Resume monitoring** starts a fresh two-minute countdown.

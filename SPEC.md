@@ -88,7 +88,9 @@
 - Recheck the chosen candidate before saving. Cancel leaves the file alone. Restore a previous overlay on cancellation if still eligible. Cancel on initial setup exits. Cancel without an available target leaves the tray waiting for a display.
 - Show the current display, resolution and state in the tray menu. Use the embedded Orbit Comet icons for monitoring, active, paused and unavailable states.
 - Offer Start or Dismiss, Pause or Resume, Change display, About OLED and Exit OLED according to state. Double-click opens About OLED.
-- Register for the `TaskbarCreated` message and restore the tray icon if Explorer restarts.
+- Read SystemUsesLightTheme on startup and refresh on Windows settings, contrast, theme, DPI and taskbar creation events. Use the window background color in contrast mode and solid teal when the preference is unknown. Custom accent colors may differ from this estimate.
+- Keep the file and picker icon separate from the four adaptive tray symbols. Request the taskbar's small icon size and fall back to system metrics when unavailable.
+- Restore the icon after Explorer restarts. If a shell update fails, try the alternate add or modify operation with the same ID, then retry once per second for ten ticks. Stop monitoring and show an error if recovery fails. Close after the dialog is dismissed. Initial registration failure goes directly to the error dialog.
 - No autostart entry is created. The controller runs only after the user launches the executable.
 - Both exit prompts default to No. Starting a second instance asks whether to close the existing instance. If accepted, wait on its Windows process handle and show success only after that process is signaled as terminated.
 - The tray `Exit OLED` action asks for confirmation, starts a short-lived confirmation helper, and waits until the helper has opened a synchronization handle to the controller before requesting shutdown. The helper displays success only after the controller process exits.

@@ -24,6 +24,8 @@ type appState struct {
 	overlay            uintptr
 	ready              bool
 	trayAdded          bool
+	theme              trayTheme
+	trayRecovery       trayRecovery
 	overlayOn          bool
 	picker             uintptr
 	identifyWindow     uintptr
@@ -224,11 +226,9 @@ func main() {
 
 func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 	if state.ready && state.taskbarCreatedMsg != 0 && message == state.taskbarCreatedMsg && hwnd == state.controller {
-		state.trayAdded = false
-		if !addTrayIcon() {
-			procSetTimer.Call(state.controller, timerTrayRestore, 1_000, 0)
-		} else {
-			updateTrayStatus()
+		if !state.exiting {
+			state.trayAdded = false
+			refreshTray()
 		}
 		return 0
 	}
@@ -247,6 +247,10 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		}
 	}
 	switch message {
+	case wmSettingChange, wmThemeChanged, wmSysColorChange, wmDpiChanged:
+		if hwnd == state.controller && state.ready && !state.exiting {
+			refreshTray()
+		}
 	case wmSessionChange, wmPowerBroadcast:
 		if hwnd == state.controller {
 			handleSessionEvent(message, wParam)
@@ -261,9 +265,9 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 			return 0
 		}
 		if hwnd == state.controller && wParam == timerTrayRestore {
-			if addTrayIcon() {
-				procKillTimer.Call(state.controller, timerTrayRestore)
-				updateTrayStatus()
+			if state.trayRecovery.remaining > 0 && !state.exiting {
+				state.theme = readTrayTheme()
+				syncTray(true)
 			}
 			return 0
 		}

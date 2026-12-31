@@ -23,7 +23,7 @@ func TestExitReadyEventName(t *testing.T) {
 }
 
 func TestWindowsProceduresAvailable(t *testing.T) {
-	for _, proc := range []*syscall.LazyProc{registerSession, unregisterSession, procDwmGetWindowAttribute, procShellNotifyIconW, procRegisterRawInputDevices, procCreateSolidBrush} {
+	for _, proc := range []*syscall.LazyProc{registerSession, unregisterSession, procDwmGetWindowAttribute, procShellNotifyIconW, procRegisterRawInputDevices, procCreateSolidBrush, regGetValue, systemParametersInfo, getSysColor, getDpiForWindow, getMetricsForDpi, destroyIcon} {
 		if err := proc.Find(); err != nil {
 			t.Fatal(err)
 		}
@@ -49,9 +49,20 @@ func TestReleaseInputOnPause(t *testing.T) {
 
 func TestEmbeddedIcons(t *testing.T) {
 	module, _, _ := procGetModuleHandleW.Call(0)
-	for id := iconMonitoring; id <= iconWaiting; id++ {
-		if h, _, err := procLoadIconW.Call(module, uintptr(id)); h == 0 {
-			t.Errorf("icon %d: %v", id, err)
+	if h, _, _ := procLoadIconW.Call(module, appIconID); h == 0 {
+		t.Fatal("missing application icon")
+	}
+	for _, theme := range []trayTheme{darkTray, lightTray, tealTray} {
+		for symbol := symbolMonitoring; symbol <= symbolWaiting; symbol++ {
+			for _, size := range []uintptr{16, 20, 24, 32, 48, 64} {
+				h := loadTrayIcon(module, theme, symbol, size)
+				if h == 0 {
+					t.Fatalf("missing icon %d at %d", int(theme)+symbol, size)
+				}
+				if ok, _, _ := destroyIcon.Call(h); ok == 0 {
+					t.Fatal("could not release icon")
+				}
+			}
 		}
 	}
 }
@@ -62,7 +73,7 @@ func TestPausedPickerCancel(t *testing.T) {
 	state = appState{ready: true, target: monitorCandidate{Monitor: 1}, controls: controls{manualPause: true}}
 	state.target.IdentityKey = "PATH:before"
 	cancelPicker()
-	if state.target.IdentityKey != "PATH:before" || state.rawInputReady || canMonitor() || currentStatus() != "Paused" {
+	if state.target.IdentityKey != "PATH:before" || state.rawInputReady || canMonitor() || currentStatus().label != "Paused" {
 		t.Fatal("Cancel changed the paused selection")
 	}
 }

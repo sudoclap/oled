@@ -17,6 +17,10 @@ if /i "%~1"=="release" (
     govulncheck ./... || exit /b 1
 )
 go build -trimpath -buildvcs=false -ldflags "-s -w -H=windowsgui" -o "%EXE%" . || exit /b 1
+for %%F in ("%EXE%") do if %%~zF GEQ 5000000 (
+    echo OLED exceeds the size budget. Keep the EXE below 5 MB.
+    exit /b 1
+)
 if /i "%~1"=="release" (
     govulncheck -mode=binary "%EXE%" || exit /b 1
 )

@@ -7,7 +7,6 @@ const (
 	windowTitle         = "OLED - Background Controller"
 	identifyWindowTitle = "OLED - Display Identification"
 
-	idleThresholdMs     uint64 = 120_000
 	checkIntervalMs     uint32 = 1_000
 	animationIntervalMs uint32 = 66 // approximately 15 FPS
 

@@ -3,15 +3,33 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync, writeFileSync} from 'node:fs'
 
 const base = readFileSync('assets/orbit.svg','utf8')
-const marks = {
-  orbit: '',
-  active: '<path d="M18 36 Q33 34 39 24 A5 5 0 1 1 43 32 Q32 42 18 36" fill="#00e8d0" stroke="#050d26" stroke-width="2"/>',
-  paused: '<path d="M21 20h8v24h-8z M35 20h8v24h-8z" fill="#050d26" stroke="#fafafa" stroke-width="1.5"/>',
-  unavailable: '<path d="M28 18h8l-1 17h-6z M28 39h8v8h-8z" fill="#ffab40" stroke="#050d26" stroke-width="2"/>',
+// Each row has a ring, signature dot and status accent.
+const themes = {
+  dark: ['#dce5ef', '#00dfc5', '#ffbd57'],
+  light: ['#25324a', '#009e91', '#a74600'],
+  teal: ['#00bba9', '#00bba9', '#e79000']
+}
+const states = ['monitoring', 'active', 'paused', 'unavailable']
+
+function traySVG(size, [ring, dot, warning], state) {
+  const small = size <= 20
+  const path = small
+    ? 'M35 2 C16 -1 2 13 2 32 A30 30 0 0 0 32 62 C55 62 69 38 57 20 C60 37 49 50 32 50 A18 18 0 0 1 32 14 Z'
+    : 'M37 2 C17 -1 2 13 2 32 A30 30 0 0 0 32 62 C55 62 69 38 56 19 C61 37 47 51 32 51 A19 19 0 0 1 32 13 Z'
+  const marks = {
+    monitoring: '',
+    active: `<path d="M20 39 Q28 39 34 27 A7 7 0 1 1 42 36 Q32 43 20 39" fill="${dot}"/>`,
+    paused: `<path d="M22 21h8v22h-8z M36 21h8v22h-8z" fill="${ring}"/>`,
+    unavailable: `<path d="M28 19h9l-1 16h-7z M29 38h7v7h-7z" fill="${warning}"/>`
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+    <path fill="${ring}" d="${path}"/>
+    <circle fill="${dot}" cx="48" cy="9" r="${small ? 8 : 7}"/>
+    ${marks[state]}</svg>`
 }
 
 // ICO entries point to full PNG images, including transparency.
-for (const [name,mark] of Object.entries(marks)) {
+function makeIcon(name, source) {
   const sizes = [16,20,24,32,48,64]
   if (name === 'orbit') sizes.push(128,256)
   const header = Buffer.alloc(6 + sizes.length * 16)
@@ -19,8 +37,7 @@ for (const [name,mark] of Object.entries(marks)) {
   header.writeUInt16LE(sizes.length,4)
   let offset = header.length
   const frames = sizes.map((size,i) => {
-    let input = base.replace('</svg>',mark+'</svg>')
-    if (size <= 24) input = input.replace('1.8"', '2.7"').replace('55 17','56 19').replace('M39 3','M37 3')
+    const input = source(size)
     const png = execFileSync('inkscape',['--pipe','--export-type=png','--export-width='+size,'--export-filename=-'],{input})
     const p = 6 + i * 16
     header[p] = header[p+1] = size % 256
@@ -32,4 +49,15 @@ for (const [name,mark] of Object.entries(marks)) {
     return png
   })
   writeFileSync('assets/'+name+'.ico',Buffer.concat([header,...frames]))
+}
+
+makeIcon('orbit', size => size <= 24
+  ? base.replace('1.8"', '2.7"').replace('55 17','56 19').replace('M39 3','M37 3')
+  : base)
+
+for (const [theme, palette] of Object.entries(themes)) {
+  for (const state of states) {
+    const name = theme === 'teal' ? state : `${theme}-${state}`
+    makeIcon(name, size => traySVG(size, palette, state))
+  }
 }

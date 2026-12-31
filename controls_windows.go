@@ -15,10 +15,7 @@ var versionText string
 var revisionText string
 
 const (
-	iconMonitoring = 101
-	iconActive     = 102
-	iconPaused     = 103
-	iconWaiting    = 104
+	appIconID      = 101
 	menuStart      = 41003
 	menuDismiss    = 41004
 	menuPause      = 41005
@@ -82,33 +79,12 @@ func displaySummary() string {
 	return fmt.Sprintf("%s  ·  %d × %d", state.target.FriendlyName, state.target.Width, state.target.Height)
 }
 
-func trayIcon() uintptr {
-	id := iconMonitoring
-	switch {
-	case state.target.Monitor == 0 || state.controls.failed:
-		id = iconWaiting
-	case state.controls.manualPause || state.session.paused() || state.picker != 0:
-		id = iconPaused
-	case state.overlayOn:
-		id = iconActive
-	}
-	// Ask Windows for the small icon size and reuse shared handles.
-	const imageIcon, shared = 1, 0x8000
-	const smallIconWidth = 49
-	size, _, _ := procGetSystemMetrics.Call(smallIconWidth)
-	icon, _, _ := procLoadImageW.Call(state.instance, uintptr(id), imageIcon, size, size, shared)
-	if icon == 0 {
-		icon, _, _ = procLoadIconW.Call(state.instance, uintptr(id))
-	}
-	return icon
-}
-
 func showAbout() {
 	if state.exiting {
 		return
 	}
 	closeNotice()
-	text := fmt.Sprintf("OLED v%s (rev. %s)  ·  Windows x64\nStill working? Your OLED doesn't have to.\n\n%s\n%s  ·  Idle timeout: 2 minutes\n\nBuilt by sudoclap  ·  MIT License", strings.TrimSpace(versionText), strings.TrimSpace(revisionText), displaySummary(), currentStatus())
+	text := fmt.Sprintf("OLED v%s (rev. %s)  ·  Windows x64\nStill working? Your OLED doesn't have to.\n\n%s\n%s  ·  Idle timeout: %s\n\nBuilt by sudoclap  ·  MIT License", strings.TrimSpace(versionText), strings.TrimSpace(revisionText), displaySummary(), currentStatus().label, idleDescription())
 	showDialog("About OLED", text, mbOK|mbIconInfo|mbSetForeground)
 }
 
@@ -131,7 +107,7 @@ func showStartupNotice() {
 		return
 	}
 	state.notice = hwnd
-	state.noticeText, _ = syscall.UTF16PtrFromString("OLED is running  ·  " + displaySummary() + "\nIdle timeout: 2 minutes  ·  Controls in the system tray")
+	state.noticeText, _ = syscall.UTF16PtrFromString("OLED is running  ·  " + displaySummary() + "\nIdle timeout: " + idleDescription() + "  ·  Controls in the system tray")
 	if timer, _, _ := procSetTimer.Call(hwnd, timerNotice, 4000, 0); timer == 0 {
 		closeNotice()
 		return

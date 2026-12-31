@@ -67,13 +67,14 @@ func activateMonitoringUX(firstChoice bool) {
 	if state.ready {
 		return
 	}
-	if !addTrayIcon() {
+	state.theme = readTrayTheme()
+	if !sendTray(true) {
 		showError("Could not add the OLED tray icon. OLED will stop instead of running without a visible way to check or exit the application.", nil)
 		requestQuit()
 		return
 	}
 	state.ready = true
-	updateTrayStatus()
+	state.trayAdded = true
 	if state.controls.failed || state.session.paused() {
 		return
 	}
@@ -82,29 +83,31 @@ func activateMonitoringUX(firstChoice bool) {
 		showStartupNotice()
 		return
 	}
-	showInfo("OLED is running.\n\n" + displaySummary() + "\nThe comets appear after two idle minutes on this display.\n\nRight-click the tray icon to start now, pause, change display or exit.")
+	showInfo("OLED is running.\n\n" + displaySummary() + "\nThe comets appear after " + idleDescription() + " of inactivity on this display.\n\nRight-click the tray icon to start now, pause, change display or exit.")
 }
 
-func addTrayIcon() bool {
-	if state.trayAdded || state.controller == 0 {
-		return state.trayAdded
+func sendTray(add bool) bool {
+	status := currentStatus()
+	size := trayIconSize()
+	icon := loadTrayIcon(state.instance, state.theme, status.symbol, size)
+	if icon == 0 && state.theme != tealTray {
+		icon = loadTrayIcon(state.instance, tealTray, status.symbol, size)
 	}
-	icon := trayIcon()
 	if icon == 0 {
 		return false
 	}
-
+	defer destroyIcon.Call(icon)
 	data := makeNotifyIconData(nifMessage | nifIcon | nifTip)
 	data.CallbackMessage = wmAppTray
 	data.Icon = icon
-	setNotifyTooltip(&data, "OLED - "+currentStatus())
-	ok, _, _ := procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&data)))
-	runtime.KeepAlive(&data)
-	if ok == 0 {
-		return false
+	setNotifyTooltip(&data, "OLED - "+status.label)
+	action := uintptr(nimModify)
+	if add {
+		action = nimAdd
 	}
-	state.trayAdded = true
-	return true
+	ok, _, _ := procShellNotifyIconW.Call(action, uintptr(unsafe.Pointer(&data)))
+	runtime.KeepAlive(&data)
+	return ok != 0
 }
 
 func makeNotifyIconData(flags uint32) notifyIconDataW {
@@ -127,27 +130,44 @@ func setNotifyTooltip(data *notifyIconDataW, text string) {
 	copy(data.Tip[:], encoded)
 }
 
-func currentStatus() string {
-	switch {
-	case state.picker != 0 && state.target.Monitor != 0:
-		return "Choosing display"
-	case state.controls.failed:
-		return "Monitoring paused - retry with Resume"
-	case state.controls.manualPause && state.target.Monitor != 0:
-		return "Paused"
-	}
-	return monitoringStatus(state.target.Monitor != 0, state.session.paused(), state.overlayOn)
+func currentStatus() trayStatus {
+	return state.controls.status(state.target.Monitor != 0, state.picker != 0, state.session.paused(), state.overlayOn)
+}
+
+func refreshTray() {
+	state.theme = readTrayTheme()
+	updateTrayStatus()
 }
 
 func updateTrayStatus() {
-	if !state.trayAdded {
+	syncTray(false)
+}
+
+func syncTray(timerTick bool) {
+	if !state.ready || state.exiting || state.controller == 0 {
 		return
 	}
-	data := makeNotifyIconData(nifTip | nifIcon)
-	data.Icon = trayIcon()
-	setNotifyTooltip(&data, "OLED - "+currentStatus())
-	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&data)))
-	runtime.KeepAlive(&data)
+	ok := publishTray(state.trayAdded, sendTray)
+	if ok {
+		state.trayAdded = true
+	}
+	switch state.trayRecovery.result(ok, timerTick) {
+	case trayCancelTimer:
+		procKillTimer.Call(state.controller, timerTrayRestore)
+	case trayStartTimer:
+		if timer, _, _ := procSetTimer.Call(state.controller, timerTrayRestore, 1000, 0); timer == 0 {
+			stopWithoutTray()
+		}
+	case trayStop:
+		stopWithoutTray()
+	}
+}
+
+func stopWithoutTray() {
+	beginExit()
+	procKillTimer.Call(state.controller, timerTrayRestore)
+	showError("OLED stopped monitoring because the tray icon could not be restored. Restart OLED when the taskbar is available.", nil)
+	requestQuit()
 }
 
 func removeTrayIcon() {
@@ -171,7 +191,7 @@ func showTrayMenu() {
 	defer procDestroyMenu.Call(menu)
 
 	appendTrayMenuItem(menu, mfString|mfGray, 0, displaySummary())
-	appendTrayMenuItem(menu, mfString|mfGray, 0, currentStatus())
+	appendTrayMenuItem(menu, mfString|mfGray, 0, currentStatus().label)
 	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
 	if canMonitor() {
 		if state.overlayOn {

@@ -174,7 +174,7 @@ func TestMonitoringStatus(t *testing.T) {
 		{true, false, true, "Screensaver active"},
 		{true, false, false, "Monitoring"},
 	} {
-		if got := monitoringStatus(tt.connected, tt.paused, tt.active); got != tt.want {
+		if got := (controls{}).status(tt.connected, false, tt.paused, tt.active).label; got != tt.want {
 			t.Errorf("got %q, want %q", got, tt.want)
 		}
 	}

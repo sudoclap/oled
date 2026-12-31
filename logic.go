@@ -113,19 +113,6 @@ func foregroundRectTargetsDisplay(window, target rect, cursorOn func(rect) bool)
 	return cursorOn(target)
 }
 
-func monitoringStatus(connected, paused, active bool) string {
-	switch {
-	case !connected:
-		return "Waiting for display"
-	case paused:
-		return "Monitoring paused"
-	case active:
-		return "Screensaver active"
-	default:
-		return "Monitoring"
-	}
-}
-
 func isModifierKey(vk uint16) bool {
 	switch vk {
 	case 0x10, 0x11, 0x12, 0x5B, 0x5C, // Shift, Control, Alt, Windows
