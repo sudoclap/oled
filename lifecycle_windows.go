@@ -13,29 +13,6 @@ import (
 )
 
 const (
-	wmNull          = 0x0000
-	wmRButtonUp     = 0x0205
-	wmLButtonDblClk = 0x0203
-
-	nimAdd    = 0x00000000
-	nimModify = 0x00000001
-	nimDelete = 0x00000002
-
-	nifMessage = 0x00000001
-	nifIcon    = 0x00000002
-	nifTip     = 0x00000004
-
-	idiApplication = 32512
-
-	mfString       = 0x00000000
-	mfGray         = 0x00000001
-	mfSeparator    = 0x00000800
-	tpmRightButton = 0x0002
-	tpmReturnCmd   = 0x0100
-
-	menuShowStatus = 41001
-	menuExitOLED   = 41002
-
 	processSynchronize = 0x00100000
 	eventModifyState   = 0x00000002
 	waitObject0        = 0x00000000
@@ -50,35 +27,7 @@ const (
 	instanceMutexObject  = `Local\OLED.Controller.Singleton`
 )
 
-type notifyIconDataW struct {
-	CbSize           uint32
-	HWnd             uintptr
-	UID              uint32
-	Flags            uint32
-	CallbackMessage  uint32
-	Icon             uintptr
-	Tip              [128]uint16
-	State            uint32
-	StateMask        uint32
-	Info             [256]uint16
-	TimeoutOrVersion uint32
-	InfoTitle        [64]uint16
-	InfoFlags        uint32
-	GUID             [16]byte
-	BalloonIcon      uintptr
-}
-
 var (
-	shell32 = systemDLL("shell32.dll")
-
-	procShellNotifyIconW         = shell32.NewProc("Shell_NotifyIconW")
-	procLoadIconW                = user32.NewProc("LoadIconW")
-	procCreatePopupMenu          = user32.NewProc("CreatePopupMenu")
-	procAppendMenuW              = user32.NewProc("AppendMenuW")
-	procTrackPopupMenu           = user32.NewProc("TrackPopupMenu")
-	procDestroyMenu              = user32.NewProc("DestroyMenu")
-	procSetForegroundWindow      = user32.NewProc("SetForegroundWindow")
-	procGetCursorPosForMenu      = user32.NewProc("GetCursorPos")
 	procGetWindowThreadProcessID = user32.NewProc("GetWindowThreadProcessId")
 
 	procOpenProcess         = kernel32.NewProc("OpenProcess")
@@ -156,164 +105,9 @@ func waitForControllerWindow() uintptr {
 	return 0
 }
 
-// activateMonitoringUX makes the running controller visible and explains its lifetime.
-func activateMonitoringUX() {
-	if state.ready {
-		return
-	}
-	if !addTrayIcon() {
-		showError("Could not add the OLED tray icon. OLED will stop instead of running without a visible way to check or exit the application.", nil)
-		requestQuit()
-		return
-	}
-	state.ready = true
-	updateTrayStatus()
-	if state.monitoringPaused || state.session.paused() {
-		return
-	}
-
-	message := fmt.Sprintf(
-		"OLED is running.\n\nDisplay: %s\nIdle timeout: 2 minutes\n\nThe ambient screensaver starts after two minutes without input on the selected display. Activity on other displays does not wake it.\n\nOLED remains available from the system tray. Right-click the OLED icon to view its status or choose Exit OLED.",
-		state.target.FriendlyName,
-	)
-	showInfo(message)
-}
-
-func addTrayIcon() bool {
-	if state.trayAdded || state.controller == 0 {
-		return state.trayAdded
-	}
-	icon, _, _ := procLoadIconW.Call(0, uintptr(idiApplication))
-	if icon == 0 {
-		return false
-	}
-
-	data := makeNotifyIconData(nifMessage | nifIcon | nifTip)
-	data.CallbackMessage = wmAppTray
-	data.Icon = icon
-	setNotifyTooltip(&data, "OLED - "+currentStatus())
-	ok, _, _ := procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&data)))
-	runtime.KeepAlive(&data)
-	if ok == 0 {
-		return false
-	}
-	state.trayAdded = true
-	return true
-}
-
-func makeNotifyIconData(flags uint32) notifyIconDataW {
-	return notifyIconDataW{
-		CbSize: uint32(unsafe.Sizeof(notifyIconDataW{})),
-		HWnd:   state.controller,
-		UID:    1,
-		Flags:  flags,
-	}
-}
-
-func setNotifyTooltip(data *notifyIconDataW, text string) {
-	for i := range data.Tip {
-		data.Tip[i] = 0
-	}
-	encoded, _ := syscall.UTF16FromString(text)
-	if len(encoded) > len(data.Tip) {
-		encoded = encoded[:len(data.Tip)-1]
-	}
-	copy(data.Tip[:], encoded)
-}
-
-func currentStatus() string {
-	return monitoringStatus(state.targetMonitor != 0, state.monitoringPaused || state.session.paused(), state.overlayOn)
-}
-
-func updateTrayStatus() {
-	if !state.trayAdded {
-		return
-	}
-	data := makeNotifyIconData(nifTip)
-	setNotifyTooltip(&data, "OLED - "+currentStatus())
-	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&data)))
-	runtime.KeepAlive(&data)
-}
-
-func removeTrayIcon() {
-	if !state.trayAdded {
-		return
-	}
-	data := makeNotifyIconData(0)
-	procShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&data)))
-	runtime.KeepAlive(&data)
-	state.trayAdded = false
-}
-
-func showTrayMenu() {
-	if !state.trayAdded || state.controller == 0 {
-		return
-	}
-	menu, _, _ := procCreatePopupMenu.Call()
-	if menu == 0 {
-		return
-	}
-	defer procDestroyMenu.Call(menu)
-
-	status := "Status: " + currentStatus()
-	appendTrayMenuItem(menu, mfString|mfGray, 0, status)
-	appendTrayMenuItem(menu, mfString|mfGray, 0, "Display: "+state.target.FriendlyName)
-	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
-	appendTrayMenuItem(menu, mfString, menuShowStatus, "Show status")
-	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
-	appendTrayMenuItem(menu, mfString, menuExitOLED, "Exit OLED")
-
-	var cursor point
-	if ok, _, _ := procGetCursorPosForMenu.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
-		return
-	}
-	procSetForegroundWindow.Call(state.controller)
-	selected, _, _ := procTrackPopupMenu.Call(
-		menu,
-		tpmRightButton|tpmReturnCmd,
-		uintptr(int64(cursor.X)),
-		uintptr(int64(cursor.Y)),
-		0,
-		state.controller,
-		0,
-	)
-	procPostMessageW.Call(state.controller, wmNull, 0, 0)
-
-	switch uint32(selected) {
-	case menuShowStatus:
-		showStatusDialog()
-	case menuExitOLED:
-		requestExitFromTray()
-	}
-}
-
-func appendTrayMenuItem(menu uintptr, flags uint32, id uintptr, label string) {
-	text, _ := syscall.UTF16PtrFromString(label)
-	procAppendMenuW.Call(menu, uintptr(flags), id, uintptr(unsafe.Pointer(text)))
-	runtime.KeepAlive(text)
-}
-
-func showStatusDialog() {
-	status := currentStatus()
-	if state.monitoringPaused && state.targetMonitor != 0 {
-		status += ". Restart OLED to retry."
-	}
-	message := fmt.Sprintf(
-		"OLED is running.\n\nStatus: %s\nDisplay: %s\nIdle timeout: 2 minutes\n\nActivity on other displays does not wake the selected OLED display.\n\nTo stop OLED, right-click the tray icon and choose Exit OLED, or run OLED-m1-idler.exe again.",
-		status,
-		state.target.FriendlyName,
-	)
-	showInfo(message)
-}
-
 func requestExitFromTray() {
 	question := "Exit OLED?\n\nThis stops display monitoring, closes the screensaver overlay, removes the tray icon, and releases the input hooks and timers. Your selected display preference will be kept."
-	text, _ := syscall.UTF16PtrFromString(question)
-	caption, _ := syscall.UTF16PtrFromString("Exit OLED")
-	result, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(caption)), mbYesNo|mbDefaultNo|mbIconQuestion|mbSetForeground)
-	runtime.KeepAlive(text)
-	runtime.KeepAlive(caption)
-	if result != idYes {
+	if !confirmExit(question) {
 		return
 	}
 	beginExit()
@@ -386,28 +180,13 @@ func runExitConfirmationHelper(pid uint32) {
 	}
 	procCloseHandle.Call(event)
 
-	waitResult, _, waitErr := procWaitForSingleObject.Call(process, exitWaitTimeoutMs)
-	if waitResult != waitObject0 {
-		if waitResult == waitTimeout {
-			showError("OLED did not exit within the verification period. It may still be running. No success confirmation was shown.", nil)
-		} else {
-			showError("Windows could not verify that the OLED process exited. No success confirmation was shown.", waitErr)
-		}
-		return
-	}
-
-	showExitConfirmation()
+	verifyExit(process)
 }
 
 // handleExistingInstance is used by a second launch. It waits for the first process to exit.
 func handleExistingInstance(hwnd uintptr) {
 	question := "OLED is already running.\n\nDo you want to exit the running instance?\n\nChoose No to leave OLED running."
-	questionText, _ := syscall.UTF16PtrFromString(question)
-	caption, _ := syscall.UTF16PtrFromString("OLED is already running")
-	answer, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(questionText)), uintptr(unsafe.Pointer(caption)), mbYesNo|mbDefaultNo|mbIconQuestion|mbSetForeground)
-	runtime.KeepAlive(questionText)
-	runtime.KeepAlive(caption)
-	if answer != idYes {
+	if !confirmExit(question) {
 		showInfo("OLED is still running. No changes were made.")
 		return
 	}
@@ -431,6 +210,15 @@ func handleExistingInstance(hwnd uintptr) {
 		return
 	}
 
+	verifyExit(process)
+}
+
+func confirmExit(question string) bool {
+	return showDialog("Exit OLED", question, mbYesNo|mbDefaultNo|mbIconQuestion|mbSetForeground|mbTopmost) == idYes
+}
+
+// Both exit paths confirm success only after the same Windows wait.
+func verifyExit(process uintptr) {
 	waitResult, _, waitErr := procWaitForSingleObject.Call(process, exitWaitTimeoutMs)
 	if waitResult != waitObject0 {
 		if waitResult == waitTimeout {
@@ -441,24 +229,6 @@ func handleExistingInstance(hwnd uintptr) {
 		return
 	}
 	showExitConfirmation()
-}
-
-func unregisterRawInput() {
-	if !state.rawInputReady {
-		return
-	}
-	const ridevRemove = 0x00000001
-	devices := [2]rawInputDevice{
-		{UsagePage: rawInputDevicePage, Usage: rawInputUsageMouse, Flags: ridevRemove, Target: 0},
-		{UsagePage: rawInputDevicePage, Usage: rawInputUsageKeyboard, Flags: ridevRemove, Target: 0},
-	}
-	procRegisterRawInputDevices.Call(
-		uintptr(unsafe.Pointer(&devices[0])),
-		uintptr(len(devices)),
-		unsafe.Sizeof(devices[0]),
-	)
-	runtime.KeepAlive(&devices)
-	state.rawInputReady = false
 }
 
 // The requester has no other windows. A thread timer runs inside the native
@@ -496,9 +266,14 @@ var (
 )
 
 func showInfo(message string) {
+	showDialog("OLED", message, mbOK|mbIconInfo|mbSetForeground)
+}
+
+func showDialog(title, message string, flags uintptr) uintptr {
 	text, _ := syscall.UTF16PtrFromString(message)
-	caption, _ := syscall.UTF16PtrFromString("OLED")
-	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(caption)), mbOK|mbIconInfo|mbSetForeground)
+	caption, _ := syscall.UTF16PtrFromString(title)
+	answer, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(caption)), flags)
 	runtime.KeepAlive(text)
 	runtime.KeepAlive(caption)
+	return answer
 }

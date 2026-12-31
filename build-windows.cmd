@@ -6,7 +6,9 @@ set "GOARCH=amd64"
 set "CGO_ENABLED=0"
 set "GOTOOLCHAIN=local"
 set "EXE=OLED-m1-idler.exe"
-set "SUMS=SHA256SUMS-v0.1.7.txt"
+set /p "VERSION="<VERSION || exit /b 1
+set /p "REVISION="<REVISION || exit /b 1
+set "SUMS=SHA256SUMS-v%VERSION%-r%REVISION%.txt"
 
 go version || exit /b 1
 go test -count=1 ./... || exit /b 1

@@ -1,0 +1,29 @@
+name: Windows checks
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Test, vet and build
+        shell: cmd
+        run: build-windows.cmd
+      - name: Verify version and checksum
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          $revision = (Get-Content REVISION -Raw).Trim()
+          $file = Get-Item OLED-m1-idler.exe
+          if ($file.VersionInfo.FileVersion -ne "$version.$revision") { throw 'File version mismatch' }
+          $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
+          if ((Get-Content "SHA256SUMS-v$version-r$revision.txt") -ne "$hash  $($file.Name)") { throw 'Checksum mismatch' }
+          [void][scriptblock]::Create((Get-Content tools/Measure-OLED.ps1 -Raw))

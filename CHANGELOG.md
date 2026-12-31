@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.1.8 (revision 2)
+
+- Select a display from a scrollable Windows dialog with keyboard navigation.
+- Query the pointer for keyboard routing only on near-even splits. Track left and right modifiers independently.
+- Share exit verification and keep display bounds and handle in one place.
+- Add a native dialog test, manual Windows workflow and optional local measurement script.
+- Keep the saved configuration, EXE name, two-minute timer and animation unchanged.
+
+## v0.1.8
+
+- Start or dismiss the screensaver from the tray. Pause and resume without quitting.
+- Switch displays with Identify, Use display and Cancel. Keep existing display preferences.
+- Add Orbit Comet icons, EXE metadata, About OLED and a brief startup notice on saved launches.
+- Ignore tiny pointer movements at manual start on the selected display.
+- Keep the two-minute timeout, keyboard policy and four-comet animation.
+
 ## v0.1.7
 
 - Pause on lock, session disconnect and sleep. Recheck the display and restart the idle period on return.

@@ -80,7 +80,7 @@ func TestForegroundWindowAttribution(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := foregroundRectTargetsDisplay(test.window, target, test.cursor); got != test.wantTarget {
+			if got := foregroundRectTargetsDisplay(test.window, target, func(r rect) bool { return pointInsideRect(test.cursor, r) }); got != test.wantTarget {
 				t.Fatalf("foregroundRectTargetsDisplay() = %v, want %v", got, test.wantTarget)
 			}
 		})
@@ -157,7 +157,7 @@ func TestDisplayBoundaries(t *testing.T) {
 		{"even split pointer inside", rect{-50, 0, 50, 100}, point{20, 30}, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := foregroundRectTargetsDisplay(tt.bounds, target, tt.cursor); got != tt.want {
+			if got := foregroundRectTargetsDisplay(tt.bounds, target, func(r rect) bool { return pointInsideRect(tt.cursor, r) }); got != tt.want {
 				t.Fatalf("got %t, want %t", got, tt.want)
 			}
 		})
@@ -177,5 +177,35 @@ func TestMonitoringStatus(t *testing.T) {
 		if got := monitoringStatus(tt.connected, tt.paused, tt.active); got != tt.want {
 			t.Errorf("got %q, want %q", got, tt.want)
 		}
+	}
+}
+
+func TestBothSidesHeld(t *testing.T) {
+	var keys modifierState
+	for _, pair := range []struct {
+		left, right uint16
+		held        func() bool
+	}{
+		{0xA2, 0xA3, keys.ctrl}, {0xA4, 0xA5, keys.alt}, {0x5B, 0x5C, keys.win},
+	} {
+		keys.update(pair.left, true)
+		keys.update(pair.right, true)
+		keys.update(pair.left, false)
+		if !pair.held() {
+			t.Errorf("lost modifier %x", pair.right)
+		}
+		keys.update(pair.right, false)
+		if pair.held() {
+			t.Errorf("stuck modifier %x", pair.right)
+		}
+	}
+}
+
+func TestClearFocusNeedsNoPointer(t *testing.T) {
+	target := rect{0, 0, 100, 100}
+	unexpected := func(rect) bool { t.Fatal("unexpected cursor query"); return false }
+	if !foregroundRectTargetsDisplay(rect{0, 0, 55, 100}, target, unexpected) ||
+		foregroundRectTargetsDisplay(rect{55, 0, 155, 100}, target, unexpected) {
+		t.Fatal("wrong display")
 	}
 }

@@ -10,18 +10,18 @@ import (
 )
 
 func pauseMonitoring(message string, err error) {
-	state.monitoringPaused = true
+	state.controls.failed = true
 	stopMonitoring()
 	updateTrayStatus()
-	showError(message+" Restart OLED to retry.", err)
+	showError(message+" Choose Resume monitoring to retry.", err)
 }
 
 func showOverlay() {
-	if state.overlayOn || state.targetMonitor == 0 {
+	if state.overlayOn || state.target.Monitor == 0 {
 		return
 	}
-	width := state.targetRect.Right - state.targetRect.Left
-	height := state.targetRect.Bottom - state.targetRect.Top
+	width := state.target.Rect.Right - state.target.Rect.Left
+	height := state.target.Rect.Bottom - state.target.Rect.Top
 	if width <= 0 || height <= 0 {
 		return
 	}
@@ -32,7 +32,7 @@ func showOverlay() {
 			uintptr(unsafe.Pointer(classNamePtr)),
 			uintptr(unsafe.Pointer(overlayTitle)),
 			wsPopup,
-			uintptr(int64(state.targetRect.Left)), uintptr(int64(state.targetRect.Top)), uintptr(width), uintptr(height),
+			uintptr(int64(state.target.Rect.Left)), uintptr(int64(state.target.Rect.Top)), uintptr(width), uintptr(height),
 			0, 0, state.instance, 0,
 		)
 		runtime.KeepAlive(overlayTitle)
@@ -49,7 +49,7 @@ func showOverlay() {
 	state.previousCursor, _, _ = procGetCursor.Call()
 	ok, _, callErr := procSetWindowPos.Call(
 		state.overlay, hwndTopmost,
-		uintptr(int64(state.targetRect.Left)), uintptr(int64(state.targetRect.Top)),
+		uintptr(int64(state.target.Rect.Left)), uintptr(int64(state.target.Rect.Top)),
 		uintptr(width), uintptr(height), swpNoActivate|swpShowWindow,
 	)
 	if ok == 0 {
@@ -134,6 +134,7 @@ func drawCometDisc(hdc uintptr, centerX, centerY, radius int32, color colorRGB) 
 }
 
 func hideOverlay() {
+	state.guard = mouseGuard{}
 	if state.overlayOn && state.overlay != 0 {
 		state.overlayOn = false
 		procKillTimer.Call(state.overlay, timerAnimation)

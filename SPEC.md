@@ -12,6 +12,7 @@
 - Enumerate active display paths with `GetDisplayConfigBufferSizes` and `QueryDisplayConfig`.
 - Retrieve GDI source names and monitor friendly names/device paths with `DisplayConfigGetDeviceInfo`.
 - Correlate GDI source names with `HMONITOR` handles and physical-pixel rectangles from `EnumDisplayMonitors` and `GetMonitorInfoW`.
+- Use a native modeless dialog with a scrollable list. List numbers are local to OLED. Only **Use display** commits a choice.
 - On first run, let the user identify a candidate with a temporary visual marker and explicitly select it.
 - Persist the selected monitor identity in `%LOCALAPPDATA%\OLED\config.json`.
 - Prefer the monitor device path as the identity key. If unavailable, fall back to EDID identifiers plus the GDI source name, then to the GDI name alone. Require explicit selection for both fallback types after startup or a layout change.
@@ -26,13 +27,14 @@
 - Use a muted palette whose source RGB channels do not exceed 28/255. Fade each comet in and out over its lifetime.
 - Randomize position, direction, speed, lifetime, trail length, and palette selection. Avoid the comet's previous spawn point and nearby active comets where possible.
 - Respawn a comet when its lifetime expires or its head leaves the display bounds.
-- Run the animation at approximately 15 FPS when showing the overlay. Keep it until suppressed keys have been released after dismissal.
+- Run the animation at approximately 15 FPS when showing the overlay. Stop the animation timer on dismissal.
 - Coordinates and trail lengths are derived from the selected display's pixel dimensions. No fixed aspect-ratio layout is used.
 - Activate after 120 seconds without input attributed to the selected display.
-- Mouse activity on the selected display dismisses the overlay.
+- Mouse activity on the selected display dismisses the overlay. If a manual start occurs with the pointer already on the target, ignore movement under six pixels per axis from that origin and the menu release. A new press, wheel event or movement of six pixels on either axis wakes immediately. Leaving the target disarms this guard.
 - Escape dismisses the overlay when the foreground window is attributed to the selected display. Its key-down, repeats, and key-up are consumed.
 - Space does not dismiss the overlay. It is treated as ordinary input and consumed while the selected display is covered, preventing accidental activation or text entry in the obscured application.
 - While the overlay is visible, ordinary keys directed to an application on the selected display are consumed so they cannot reach the obscured application. Common navigation combinations (Alt+Tab, Alt+Esc, Ctrl+Esc, and Windows-key shortcuts) are passed through.
+- Input filtering is best effort. The overlay never locks Windows.
 - Keyboard input directed to a window on another display is passed through.
 - Activity on other displays must not reset the selected display's idle timer or dismiss the overlay.
 
@@ -41,8 +43,8 @@
 - Register generic mouse and keyboard Raw Input with `RIDEV_INPUTSINK`.
 - Attribute mouse input using the current cursor position relative to the selected monitor rectangle.
 - Sample cursor position once per second as a low-cost fallback for pointing devices that do not emit conventional Raw Input mouse packets.
-- Attribute keyboard activity to the monitor containing the foreground window. Use DWM extended frame bounds with GetWindowRect as fallback. Ignore minimized windows. Attribute at least 55% overlap to the selected display and at most 45% elsewhere. Use the pointer between these thresholds. Windows does not associate a physical keyboard with a specific monitor.
-- Install a temporary `WH_KEYBOARD_LL` hook when showing the overlay. Keep it until suppressed keys have been released after dismissal. Keep its callback short and allocation-free. Do not query `GetAsyncKeyState` from the low-level hook callback.
+- Attribute keyboard activity to the monitor containing the foreground window. Use DWM extended frame bounds with GetWindowRect as fallback. Ignore minimized windows and the hidden controller. Track left and right modifiers separately. Attribute at least 55% overlap to the selected display and at most 45% elsewhere. Use the pointer between these thresholds. Windows does not associate a physical keyboard with a specific monitor.
+- Install a temporary `WH_KEYBOARD_LL` hook when showing the overlay. Stop the animation timer on dismissal. Keep its callback short and allocation-free. Do not query `GetAsyncKeyState` from the low-level hook callback.
 - Track suppressed key-down events and consume their matching repeats and key-up events so no unmatched key events leak to the foreground application.
 
 ## Session lifecycle
@@ -80,9 +82,12 @@
 ## Application lifecycle and visibility
 
 - Enforce one controller instance with a named Windows mutex.
-- After display selection, show a startup confirmation with the selected monitor and two-minute idle timeout.
-- Add a Windows notification-area icon. Its tooltip reflects `Monitoring`, `Screensaver active`, `Waiting for display` or `Monitoring paused`.
-- Right-clicking the tray icon opens a menu with current status, `Show status`, and `Exit OLED`; double-clicking opens the status message.
+- Show the welcome dialog after initial selection. On a saved launch, display a non-activating four-second notice on the selected screen.
+- Start now rechecks the display identity, geometry and handle using the automatic activation path. Dismiss restarts the idle period.
+- Keep manual pause in memory, separate from session state. Release Raw Input, keyboard hook and timers while paused or choosing a display. Preserve a manual pause across display changes. Resume revalidates the target.
+- Recheck the chosen candidate before saving. Cancel leaves the file alone. Restore a previous overlay on cancellation if still eligible. Cancel on initial setup exits. Cancel without an available target leaves the tray waiting for a display.
+- Show the current display, resolution and state in the tray menu. Use the embedded Orbit Comet icons for monitoring, active, paused and unavailable states.
+- Offer Start or Dismiss, Pause or Resume, Change display, About OLED and Exit OLED according to state. Double-click opens About OLED.
 - Register for the `TaskbarCreated` message and restore the tray icon if Explorer restarts.
 - No autostart entry is created. The controller runs only after the user launches the executable.
 - Both exit prompts default to No. Starting a second instance asks whether to close the existing instance. If accepted, wait on its Windows process handle and show success only after that process is signaled as terminated.

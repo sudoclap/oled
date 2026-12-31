@@ -1,0 +1,236 @@
+package main
+
+import (
+	"runtime"
+	"syscall"
+	"unsafe"
+)
+
+const (
+	wmNull          = 0x0000
+	wmRButtonUp     = 0x0205
+	wmLButtonDblClk = 0x0203
+
+	nimAdd    = 0x00000000
+	nimModify = 0x00000001
+	nimDelete = 0x00000002
+
+	nifMessage = 0x00000001
+	nifIcon    = 0x00000002
+	nifTip     = 0x00000004
+
+	mfString       = 0x00000000
+	mfGray         = 0x00000001
+	mfSeparator    = 0x00000800
+	tpmRightButton = 0x0002
+	tpmReturnCmd   = 0x0100
+
+	menuAbout    = 41001
+	menuExitOLED = 41002
+)
+
+type notifyIconDataW struct {
+	CbSize           uint32
+	HWnd             uintptr
+	UID              uint32
+	Flags            uint32
+	CallbackMessage  uint32
+	Icon             uintptr
+	Tip              [128]uint16
+	State            uint32
+	StateMask        uint32
+	Info             [256]uint16
+	TimeoutOrVersion uint32
+	InfoTitle        [64]uint16
+	InfoFlags        uint32
+	GUID             [16]byte
+	BalloonIcon      uintptr
+}
+
+var (
+	shell32 = systemDLL("shell32.dll")
+
+	procShellNotifyIconW    = shell32.NewProc("Shell_NotifyIconW")
+	procLoadImageW          = user32.NewProc("LoadImageW")
+	procGetSystemMetrics    = user32.NewProc("GetSystemMetrics")
+	procLoadIconW           = user32.NewProc("LoadIconW")
+	procCreatePopupMenu     = user32.NewProc("CreatePopupMenu")
+	procAppendMenuW         = user32.NewProc("AppendMenuW")
+	procTrackPopupMenu      = user32.NewProc("TrackPopupMenu")
+	procDestroyMenu         = user32.NewProc("DestroyMenu")
+	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
+	procGetCursorPosForMenu = user32.NewProc("GetCursorPos")
+)
+
+// activateMonitoringUX makes the running controller visible and explains its lifetime.
+func activateMonitoringUX(firstChoice bool) {
+	if state.ready {
+		return
+	}
+	if !addTrayIcon() {
+		showError("Could not add the OLED tray icon. OLED will stop instead of running without a visible way to check or exit the application.", nil)
+		requestQuit()
+		return
+	}
+	state.ready = true
+	updateTrayStatus()
+	if state.controls.failed || state.session.paused() {
+		return
+	}
+
+	if !firstChoice {
+		showStartupNotice()
+		return
+	}
+	showInfo("OLED is running.\n\n" + displaySummary() + "\nThe comets appear after two idle minutes on this display.\n\nRight-click the tray icon to start now, pause, change display or exit.")
+}
+
+func addTrayIcon() bool {
+	if state.trayAdded || state.controller == 0 {
+		return state.trayAdded
+	}
+	icon := trayIcon()
+	if icon == 0 {
+		return false
+	}
+
+	data := makeNotifyIconData(nifMessage | nifIcon | nifTip)
+	data.CallbackMessage = wmAppTray
+	data.Icon = icon
+	setNotifyTooltip(&data, "OLED - "+currentStatus())
+	ok, _, _ := procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&data)))
+	runtime.KeepAlive(&data)
+	if ok == 0 {
+		return false
+	}
+	state.trayAdded = true
+	return true
+}
+
+func makeNotifyIconData(flags uint32) notifyIconDataW {
+	return notifyIconDataW{
+		CbSize: uint32(unsafe.Sizeof(notifyIconDataW{})),
+		HWnd:   state.controller,
+		UID:    1,
+		Flags:  flags,
+	}
+}
+
+func setNotifyTooltip(data *notifyIconDataW, text string) {
+	for i := range data.Tip {
+		data.Tip[i] = 0
+	}
+	encoded, _ := syscall.UTF16FromString(text)
+	if len(encoded) > len(data.Tip) {
+		encoded = encoded[:len(data.Tip)-1]
+	}
+	copy(data.Tip[:], encoded)
+}
+
+func currentStatus() string {
+	switch {
+	case state.picker != 0 && state.target.Monitor != 0:
+		return "Choosing display"
+	case state.controls.failed:
+		return "Monitoring paused - retry with Resume"
+	case state.controls.manualPause && state.target.Monitor != 0:
+		return "Paused"
+	}
+	return monitoringStatus(state.target.Monitor != 0, state.session.paused(), state.overlayOn)
+}
+
+func updateTrayStatus() {
+	if !state.trayAdded {
+		return
+	}
+	data := makeNotifyIconData(nifTip | nifIcon)
+	data.Icon = trayIcon()
+	setNotifyTooltip(&data, "OLED - "+currentStatus())
+	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&data)))
+	runtime.KeepAlive(&data)
+}
+
+func removeTrayIcon() {
+	if !state.trayAdded {
+		return
+	}
+	data := makeNotifyIconData(0)
+	procShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&data)))
+	runtime.KeepAlive(&data)
+	state.trayAdded = false
+}
+
+func showTrayMenu() {
+	if !state.trayAdded || state.controller == 0 || state.exiting {
+		return
+	}
+	menu, _, _ := procCreatePopupMenu.Call()
+	if menu == 0 {
+		return
+	}
+	defer procDestroyMenu.Call(menu)
+
+	appendTrayMenuItem(menu, mfString|mfGray, 0, displaySummary())
+	appendTrayMenuItem(menu, mfString|mfGray, 0, currentStatus())
+	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
+	if canMonitor() {
+		if state.overlayOn {
+			appendTrayMenuItem(menu, mfString, menuDismiss, "Dismiss screensaver")
+		} else {
+			appendTrayMenuItem(menu, mfString, menuStart, "Start screensaver now")
+		}
+		appendTrayMenuItem(menu, mfString, menuPause, "Pause monitoring")
+	} else if state.target.Monitor != 0 && !state.session.paused() && state.picker == 0 {
+		appendTrayMenuItem(menu, mfString, menuResume, "Resume monitoring")
+	}
+	appendTrayMenuItem(menu, mfString, menuChange, "Change display...")
+	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
+	appendTrayMenuItem(menu, mfString, menuAbout, "About OLED")
+	appendTrayMenuItem(menu, mfString, menuExitOLED, "Exit OLED")
+
+	var cursor point
+	if ok, _, _ := procGetCursorPosForMenu.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
+		return
+	}
+	previous, _, _ := procGetForegroundWindow.Call()
+	procSetForegroundWindow.Call(state.controller)
+	selected, _, _ := procTrackPopupMenu.Call(
+		menu,
+		tpmRightButton|tpmReturnCmd,
+		uintptr(int64(cursor.X)),
+		uintptr(int64(cursor.Y)),
+		0,
+		state.controller,
+		0,
+	)
+	procPostMessageW.Call(state.controller, wmNull, 0, 0)
+
+	if foreground, _, _ := procGetForegroundWindow.Call(); foreground == state.controller && previous != 0 {
+		procSetForegroundWindow.Call(previous)
+	}
+	if state.exiting || state.session.paused() {
+		return
+	}
+	switch uint32(selected) {
+	case menuStart:
+		startScreensaver(true)
+	case menuDismiss:
+		dismissScreensaver()
+	case menuPause:
+		setManualPause(true)
+	case menuResume:
+		setManualPause(false)
+	case menuChange:
+		changeDisplay()
+	case menuAbout:
+		showAbout()
+	case menuExitOLED:
+		requestExitFromTray()
+	}
+}
+
+func appendTrayMenuItem(menu uintptr, flags uint32, id uintptr, label string) {
+	text, _ := syscall.UTF16PtrFromString(label)
+	procAppendMenuW.Call(menu, uintptr(flags), id, uintptr(unsafe.Pointer(text)))
+	runtime.KeepAlive(text)
+}

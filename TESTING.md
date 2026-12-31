@@ -34,7 +34,7 @@ Run this checklist on a Windows 11 PC with at least two displays. Automated Go t
 
 ## Tray and lifecycle
 
-- [ ] Right-click the tray icon; verify status, selected display, **Show status**, and **Exit OLED**.
+- [ ] Right-click the tray icon; verify status, selected display, **About OLED**, and **Exit OLED**.
 - [ ] Choose **Exit OLED**, select **No**, and confirm that monitoring continues.
 - [ ] Choose **Exit OLED**, select **Yes**, and confirm that the success message appears only after the controller exits.
 - [ ] Test both manual dismissal and automatic closure after four seconds with focus elsewhere. Then run `Get-Process -Name OLED-m1-idler -ErrorAction SilentlyContinue`; expect no output.
@@ -60,9 +60,9 @@ Record Windows build, monitor models, display topology, and any failures with th
 - [ ] Disconnect the target. Check Waiting for display while the picker is open. Reconnect and verify status.
 - [ ] Simulate a hook installation failure. Expect Monitoring paused and no repeating errors.
 - [ ] Check No is the default in both exit dialogs. Test a blocked helper launch and verify that closing the warning stops monitoring without a success message.
-- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.7.txt` from the unpacked release directory.
+- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.8-r2.txt` from the unpacked release directory.
 
-## v0.1.7 session and build checks
+## Session and build checks
 
 - [ ] Run the tests on Windows x64. Verify system procedures resolve and that the lock test clears transient input state.
 - [ ] Lock Windows while monitoring, then while the comets are visible. Unlock and verify a fresh two-minute delay both times.
@@ -71,6 +71,25 @@ Record Windows build, monitor models, display topology, and any failures with th
 - [ ] Run repeated start, sleep, resume and exit cycles. Check CPU, private memory and GDI handles in Task Manager. Check for leftover processes after both exit paths.
 - [ ] In a test profile, confirm a valid v0.1.6 choice is reused. Oversized and malformed files should be rejected without rewriting them.
 - [ ] Observe the running application with a process network monitor, separately from the build tools. Expect no app network traffic.
+
+## v0.1.8 controls
+
+- [ ] Launch with a saved display while typing elsewhere. The notice must take no focus and disappear after four seconds. Check File Properties and About OLED for 0.1.8.
+- [ ] Start now with the tray on the OLED. The menu release must leave the comets visible. Move deliberately to dismiss. Repeat with the tray on a different monitor.
+- [ ] Use Dismiss from another screen. Confirm a fresh two-minute delay.
+- [ ] Pause while active. Wait more than two minutes, lock and unlock. Confirm Paused until Resume. Verify a fresh two-minute delay after Resume.
+- [ ] Open Change display, Identify a different screen, then Cancel. Check that config.json and target are unchanged. Repeat with Use display and verify the new selection after restart. Restore your usual target.
+- [ ] Check pause across a display change. Test Cancel on initial setup and while waiting for a missing display.
+- [ ] Check the four tray icons on light and dark desktops at 100% and 150%. Test repeated transitions for leaked GDI or USER objects.
+
+## Revision 2
+
+- [ ] Check About for rev. 2 and file properties for 0.1.8.2.
+- [ ] Move the picker between 100%, 150% and 200% displays. Check scrolling, arrow keys, Tab, Identify, Enter and Escape. Cancel must leave the saved choice intact.
+- [ ] Try foreground windows split 60/40, 50/50 and 40/60. Move the pointer before starting the overlay. Verify typing in an empty text editor on the other display.
+- [ ] Compare a minute each of monitoring, active animation and pause. Run `.\tools\Measure-OLED.ps1 -Seconds 60` from PowerShell on the other display. Repeat after 20 start and dismiss cycles. Compare private memory and handles after warm-up. Inspect GDI and USER objects separately in Task Manager.
+
+The optional Windows checks workflow runs only when started manually. It tests a hidden picker with 12 simulated entries, builds and verifies metadata. It does not publish artifacts or exercise real monitors.
 
 ## Build checks
 

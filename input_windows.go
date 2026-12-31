@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"runtime"
 	"unsafe"
 )
@@ -48,7 +49,7 @@ func handleRawInput(handle uintptr) {
 		}
 		mouse := (*rawMouse)(unsafe.Pointer(&buffer[unionOffset]))
 		if mouse.LastX != 0 || mouse.LastY != 0 || uint16(mouse.Buttons) != 0 {
-			handleTargetMouseActivity()
+			handleTargetMouseActivity(uint16(mouse.Buttons))
 		}
 	case rawInputTypeKeyboard:
 		if header.Size < uint32(unionOffset+unsafe.Sizeof(rawKeyboard{})) {
@@ -61,14 +62,18 @@ func handleRawInput(handle uintptr) {
 	}
 }
 
-func handleTargetMouseActivity() {
+func handleTargetMouseActivity(buttons uint16) {
 	var cursor point
 	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
 		return
 	}
+	recordMouse(cursor, buttons)
+}
+
+func recordMouse(cursor point, buttons uint16) {
 	state.lastCursor = cursor
 	state.cursorKnown = true
-	if !pointInsideRect(cursor, state.targetRect) {
+	if !state.guard.accept(cursor, state.target.Rect, buttons) {
 		return
 	}
 	state.lastTargetInputMs = tickNow()
@@ -95,19 +100,13 @@ func trackCursorMovement() {
 		state.cursorKnown = true
 		return
 	}
-	moved := cursor != state.lastCursor
-	state.lastCursor = cursor
-	if !moved || !pointInsideRect(cursor, state.targetRect) {
-		return
-	}
-	state.lastTargetInputMs = tickNow()
-	if state.overlayOn {
-		hideOverlay()
+	if cursor != state.lastCursor {
+		recordMouse(cursor, 0)
 	}
 }
 
 func handleTargetKeyboardActivity() {
-	if foregroundInputTargetsDisplay() {
+	if !state.overlayOn && foregroundInputTargetsDisplay() {
 		state.lastTargetInputMs = tickNow()
 	}
 }
@@ -132,7 +131,7 @@ func lowLevelKeyboardProc(code int32, wParam uintptr, keyboard *lowLevelKeyboard
 	}
 	if keyUp && state.suppressedKeys[vk] {
 		state.suppressedKeys[vk] = false
-		updateModifierState(vk, false)
+		state.modifiers.update(vk, false)
 		if !hasSuppressedKeys() {
 			procPostMessageW.Call(state.controller, wmAppReleaseHook, 0, 0)
 		}
@@ -140,17 +139,17 @@ func lowLevelKeyboardProc(code int32, wParam uintptr, keyboard *lowLevelKeyboard
 	}
 
 	if keyDown {
-		updateModifierState(vk, true)
+		state.modifiers.update(vk, true)
 	}
 	if keyUp {
-		defer updateModifierState(vk, false)
+		defer state.modifiers.update(vk, false)
 	}
 
 	action := keyboardPass
 	if state.overlayOn {
 		action = decideTargetKeyboardAction(vk, keyboardContext{
 			overlay: true, targetForeground: foregroundInputTargetsDisplay(),
-			alt: state.altDown, ctrl: state.ctrlDown, win: state.winDown,
+			alt: state.modifiers.alt(), ctrl: state.modifiers.ctrl(), win: state.modifiers.win(),
 		})
 	}
 	switch action {
@@ -169,17 +168,6 @@ func lowLevelKeyboardProc(code int32, wParam uintptr, keyboard *lowLevelKeyboard
 	}
 
 	return callNextKeyboardHook(code, wParam, uintptr(unsafe.Pointer(keyboard)))
-}
-
-func updateModifierState(vk uint16, down bool) {
-	switch vk {
-	case 0x11, 0xA2, 0xA3: // Control
-		state.ctrlDown = down
-	case 0x12, 0xA4, 0xA5: // Alt
-		state.altDown = down
-	case 0x5B, 0x5C: // Windows
-		state.winDown = down
-	}
 }
 
 func callNextKeyboardHook(code int32, wParam, lParam uintptr) uintptr {
@@ -206,7 +194,7 @@ func installKeyboardHook() bool {
 		return false
 	}
 	state.keyboardHook = hook
-	state.monitoringPaused = false
+	state.controls.failed = false
 	return true
 }
 
@@ -216,9 +204,7 @@ func removeKeyboardHook() {
 		state.keyboardHook = 0
 	}
 	state.suppressedKeys = [256]bool{}
-	state.altDown = false
-	state.ctrlDown = false
-	state.winDown = false
+	state.modifiers = modifierState{}
 }
 
 var (
@@ -228,10 +214,18 @@ var (
 
 func foregroundInputTargetsDisplay() bool {
 	foreground, _, _ := procGetForegroundWindow.Call()
-	if foreground == 0 {
+	if foreground == 0 || foreground == state.controller {
 		return false
 	}
 
+	// A visible OLED dialog must keep its own keyboard controls.
+	if state.overlayOn {
+		var pid uint32
+		procGetWindowThreadProcessID.Call(foreground, uintptr(unsafe.Pointer(&pid)))
+		if pid == uint32(os.Getpid()) {
+			return false
+		}
+	}
 	if minimized, _, _ := procIsIconic.Call(foreground); minimized != 0 {
 		return false
 	}
@@ -243,12 +237,29 @@ func foregroundInputTargetsDisplay() bool {
 			return false
 		}
 	}
-	if !rectIntersects(windowRect, state.targetRect) {
-		return false
-	}
+	return foregroundRectTargetsDisplay(windowRect, state.target.Rect, cursorOnDisplay)
+}
+
+func cursorOnDisplay(target rect) bool {
 	var cursor point
-	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
-		return false
+	ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor)))
+	return ok != 0 && pointInsideRect(cursor, target)
+}
+
+func unregisterRawInput() {
+	if !state.rawInputReady {
+		return
 	}
-	return foregroundRectTargetsDisplay(windowRect, state.targetRect, cursor)
+	const ridevRemove = 0x00000001
+	devices := [2]rawInputDevice{
+		{UsagePage: rawInputDevicePage, Usage: rawInputUsageMouse, Flags: ridevRemove, Target: 0},
+		{UsagePage: rawInputDevicePage, Usage: rawInputUsageKeyboard, Flags: ridevRemove, Target: 0},
+	}
+	procRegisterRawInputDevices.Call(
+		uintptr(unsafe.Pointer(&devices[0])),
+		uintptr(len(devices)),
+		unsafe.Sizeof(devices[0]),
+	)
+	runtime.KeepAlive(&devices)
+	state.rawInputReady = false
 }

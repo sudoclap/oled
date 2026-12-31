@@ -47,9 +47,10 @@ func handleSessionEvent(message uint32, event uintptr) {
 }
 
 func startMonitoring() {
-	if state.session.paused() || state.exiting || state.targetMonitor == 0 {
+	if !canMonitor() {
 		return
 	}
+	primeCursorBaseline()
 	if !state.rawInputReady && !registerRawInput() {
 		pauseMonitoring("Could not register mouse and keyboard input.", nil)
 		return
@@ -60,6 +61,8 @@ func startMonitoring() {
 }
 
 func stopMonitoring() {
+	closeNotice()
+	state.guard = mouseGuard{}
 	if state.controller != 0 {
 		procKillTimer.Call(state.controller, timerController)
 	}

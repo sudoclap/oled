@@ -3,6 +3,8 @@
 package main
 
 import (
+	"fmt"
+	"runtime"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -31,16 +33,63 @@ func TestWindowsProceduresAvailable(t *testing.T) {
 func TestReleaseInputOnPause(t *testing.T) {
 	original := state
 	defer func() { state = original }()
-	state = appState{altDown: true, ctrlDown: true, winDown: true}
+	state = appState{modifiers: modifierState{0x11: true, 0x12: true, 0x5B: true}}
 	state.suppressedKeys[32] = true
 	state.rawBuffer[12] = 42
 	handleSessionEvent(wmSessionChange, sessionLock)
-	if !state.session.paused() || hasSuppressedKeys() || state.altDown || state.ctrlDown || state.winDown || state.rawBuffer != [128]byte{} {
+	if !state.session.paused() || hasSuppressedKeys() || state.modifiers != (modifierState{}) || state.rawBuffer != [128]byte{} {
 		t.Fatal("input state was retained after lock")
 	}
 	beginExit()
 	beginExit()
 	if !state.exiting {
 		t.Fatal("shutdown was not idempotent")
+	}
+}
+
+func TestEmbeddedIcons(t *testing.T) {
+	module, _, _ := procGetModuleHandleW.Call(0)
+	for id := iconMonitoring; id <= iconWaiting; id++ {
+		if h, _, err := procLoadIconW.Call(module, uintptr(id)); h == 0 {
+			t.Errorf("icon %d: %v", id, err)
+		}
+	}
+}
+
+func TestPausedPickerCancel(t *testing.T) {
+	original := state
+	defer func() { state = original }()
+	state = appState{ready: true, target: monitorCandidate{Monitor: 1}, controls: controls{manualPause: true}}
+	state.target.IdentityKey = "PATH:before"
+	cancelPicker()
+	if state.target.IdentityKey != "PATH:before" || state.rawInputReady || canMonitor() || currentStatus() != "Paused" {
+		t.Fatal("Cancel changed the paused selection")
+	}
+}
+
+func TestNativePicker(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	original := state
+	defer func() { state = original }()
+	state = appState{ready: true, controls: controls{manualPause: true}}
+	state.instance, _, _ = procGetModuleHandleW.Call(0)
+	for i := 0; i < 12; i++ {
+		state.candidates = append(state.candidates, monitorCandidate{Monitor: uintptr(i + 1), IdentityKey: fmt.Sprint(i), FriendlyName: "Test OLED"})
+	}
+	state.target = state.candidates[10]
+	if !createPicker() {
+		t.Fatal("could not create hidden picker")
+	}
+	defer closePicker()
+	const lbGetCount = 0x18B
+	count, _, _ := procListMessage.Call(state.picker, displayList, lbGetCount, 0, 0)
+	selected, _, _ := procListMessage.Call(state.picker, displayList, lbGetCurSel, 0, 0)
+	if count != 12 || selected != 10 {
+		t.Fatalf("count %d, selection %d", count, selected)
+	}
+	procSendMessageW.Call(state.picker, wmCommand, cancelButton, 0)
+	if state.picker != 0 || state.target.Monitor != 11 || canMonitor() {
+		t.Fatal("cancel changed monitoring")
 	}
 }

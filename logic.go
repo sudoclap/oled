@@ -92,7 +92,7 @@ func rectIntersects(a, b rect) bool {
 
 // A narrow border outside a maximized window should not move keyboard focus
 // to the pointer's display. Only a near-even split uses the pointer.
-func foregroundRectTargetsDisplay(window, target rect, cursor point) bool {
+func foregroundRectTargetsDisplay(window, target rect, cursorOn func(rect) bool) bool {
 	if !rectIntersects(window, target) {
 		return false
 	}
@@ -110,7 +110,7 @@ func foregroundRectTargetsDisplay(window, target rect, cursor point) bool {
 	if share <= 0.45 {
 		return false
 	}
-	return pointInsideRect(cursor, target)
+	return cursorOn(target)
 }
 
 func monitoringStatus(connected, paused, active bool) string {
@@ -151,3 +151,16 @@ func isSystemNavigationKey(vk uint16, altDown, ctrlDown, winDown bool) bool {
 	}
 	return false
 }
+
+// Track each modifier separately so releasing one side preserves the other.
+type modifierState [0xA6]bool
+
+func (m *modifierState) update(vk uint16, down bool) {
+	if isModifierKey(vk) && int(vk) < len(m) {
+		m[vk] = down
+	}
+}
+
+func (m *modifierState) ctrl() bool { return m[0x11] || m[0xA2] || m[0xA3] }
+func (m *modifierState) alt() bool  { return m[0x12] || m[0xA4] || m[0xA5] }
+func (m *modifierState) win() bool  { return m[0x5B] || m[0x5C] }
