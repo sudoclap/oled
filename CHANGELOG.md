@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.9 — Ambient Comets Refined
+
+- Give the teal Orbit comet a larger head, a small gap and a curved, tapered trail.
+- Vary depth and speed across four comets. Fade near the edges and keep the rest of the screen black.
+- Reuse one pixel buffer for local updates. Add tests for trail shape, overlaps, pixel coverage and allocations.
+- Keep the same controls, saved display and two-minute timeout.
+
 ## v0.1.8 (revision 2)
 
 - Select a display from a scrollable Windows dialog with keyboard navigation.

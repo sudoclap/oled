@@ -67,14 +67,12 @@ const (
 	timerTrayRestore = 4
 	identifyDuration = 1_800
 
-	dtCenter     = 0x00000001
-	dtVCenter    = 0x00000004
-	dtWordBreak  = 0x00000010
-	transparent  = 1
-	stockDCBrush = 18
-	stockDCPen   = 19
-	csHRedraw    = 0x0002
-	csVRedraw    = 0x0001
+	dtCenter    = 0x00000001
+	dtVCenter   = 0x00000004
+	dtWordBreak = 0x00000010
+	transparent = 1
+	csHRedraw   = 0x0002
+	csVRedraw   = 0x0001
 )
 
 type monitorInfoEx struct {
@@ -161,13 +159,7 @@ var (
 	procEnumDisplayMonitors          = user32.NewProc("EnumDisplayMonitors")
 	procGetMonitorInfoW              = user32.NewProc("GetMonitorInfoW")
 	procInvalidateRect               = user32.NewProc("InvalidateRect")
-	procGetStockObject               = gdi32.NewProc("GetStockObject")
-	procSelectObject                 = gdi32.NewProc("SelectObject")
-	procSetDCBrushColor              = gdi32.NewProc("SetDCBrushColor")
-	procSetDCPenColor                = gdi32.NewProc("SetDCPenColor")
-	procEllipse                      = gdi32.NewProc("Ellipse")
-	procMoveToEx                     = gdi32.NewProc("MoveToEx")
-	procLineTo                       = gdi32.NewProc("LineTo")
+	procSetDIBitsToDevice            = gdi32.NewProc("SetDIBitsToDevice")
 	procSetTextColor                 = gdi32.NewProc("SetTextColor")
 	procSetBkMode                    = gdi32.NewProc("SetBkMode")
 	procDrawTextW                    = user32.NewProc("DrawTextW")

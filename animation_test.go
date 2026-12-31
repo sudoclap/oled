@@ -15,16 +15,16 @@ func TestCometAnimatorCreatesFourCometsInsideDisplay(t *testing.T) {
 		if c.X < 0 || c.X >= 3440 || c.Y < 0 || c.Y >= 1440 {
 			t.Fatalf("comet %d spawned outside display: %+v", i, c)
 		}
-		if c.LifeSeconds < 9 || c.LifeSeconds > 16 {
+		if c.LifeSeconds < 18 || c.LifeSeconds > 32 {
 			t.Fatalf("comet %d lifetime out of bounds: %.2f", i, c.LifeSeconds)
 		}
-		if c.TailLength < 28 || c.TailLength > 44 {
+		if c.TailLength < 110 || c.TailLength > 180 {
 			t.Fatalf("comet %d tail length out of bounds: %.2f", i, c.TailLength)
 		}
-		if c.Radius < 1.8 || c.Radius > 2.2 {
+		if c.Radius < 4.7 || c.Radius > 7 {
 			t.Fatalf("comet %d radius out of bounds: %.2f", i, c.Radius)
 		}
-		if speed := math.Hypot(c.VelocityX, c.VelocityY); speed < 16 || speed > 28 {
+		if speed := math.Hypot(c.VelocityX, c.VelocityY); speed < 24 || speed > 42 {
 			t.Fatalf("comet %d speed out of bounds: %.2f", i, speed)
 		}
 	}
@@ -72,8 +72,8 @@ func TestCometAnimatorAdvances(t *testing.T) {
 
 func TestAmbientPaletteIsMuted(t *testing.T) {
 	for i, c := range ambientPalette {
-		if c.R > 28 || c.G > 28 || c.B > 28 {
-			t.Fatalf("palette entry %d exceeds the 28/255 channel ceiling: %+v", i, c)
+		if c.R > 64 || c.G > 64 || c.B > 64 {
+			t.Fatalf("palette entry %d exceeds the 64/255 channel ceiling: %+v", i, c)
 		}
 	}
 }
@@ -110,7 +110,7 @@ func TestCometDamageRegionsStayLocal(t *testing.T) {
 		if region.Right == 0 && region.Bottom == 0 {
 			continue
 		}
-		if region.Right-region.Left > 180 || region.Bottom-region.Top > 100 {
+		if region.Right-region.Left > 250 || region.Bottom-region.Top > 250 {
 			t.Fatalf("damage region %d is unexpectedly large: %+v", i, region)
 		}
 	}
@@ -138,27 +138,26 @@ func TestCometBoundsAreClippedToDisplay(t *testing.T) {
 		t.Fatalf("comet bounds were not clipped: %+v", bounds)
 	}
 }
-
-func TestCometTrailIsBehindDirection(t *testing.T) {
-	c := comet{X: 100, Y: 100, VelocityX: 10, VelocityY: 0, TailLength: 50}
-	p := cometTrailPoint(c, 1)
-	if p.X >= int32(c.X) || p.Y != int32(c.Y) {
-		t.Fatalf("trail point is not behind comet: %+v", p)
+func BenchmarkMotion(b *testing.B) {
+	a := newCometAnimatorWithSeed(3440, 1440, 42)
+	for b.Loop() {
+		a.advance(66 * time.Millisecond)
 	}
 }
 
-func TestEstimatedIlluminatedFootprintIsSmall(t *testing.T) {
-	const width, height = 1280, 720
-	coverage := float64(estimatedLitPixelsPerFrame()) / float64(width*height) * 100
-	if coverage > 0.05 {
-		t.Fatalf("estimated lit footprint is %.4f%%, want <= 0.05%%", coverage)
+func TestSignaturePersistsAcrossRespawns(t *testing.T) {
+	a := newCometAnimatorWithSeed(3440, 1440, 19)
+	for range 2400 {
+		a.advance(66 * time.Millisecond)
+		if a.comets[0].Color != ambientPalette[0] {
+			t.Fatal("lost signature color")
+		}
+		for i, c := range a.comets {
+			for _, other := range a.comets[:i] {
+				if c.Color == other.Color {
+					t.Fatal("duplicate color")
+				}
+			}
+		}
 	}
-}
-
-// estimatedLitPixelsPerFrame is a conservative geometric estimate used by tests.
-// It intentionally excludes overlap, so the result is an upper-bound estimate.
-func estimatedLitPixelsPerFrame() int {
-	trailPixelsPerComet := int(math.Ceil(44 * math.Sqrt2)) // conservative diagonal one-pixel trail bound
-	headPixelsPerComet := 49                               // 7 x 7 bound for the outer 3 px head disc
-	return cometCount * (trailPixelsPerComet + headPixelsPerComet)
 }

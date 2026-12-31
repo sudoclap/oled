@@ -3,7 +3,6 @@
 package main
 
 import (
-	"math"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -84,53 +83,29 @@ func paintOverlay(hwnd uintptr) {
 	procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 }
 
-func drawComets(hdc uintptr, animation *cometAnimator) {
-	brush, _, _ := procGetStockObject.Call(stockDCBrush)
-	pen, _, _ := procGetStockObject.Call(stockDCPen)
-	oldBrush, _, _ := procSelectObject.Call(hdc, brush)
-	oldPen, _, _ := procSelectObject.Call(hdc, pen)
-
-	for _, c := range animation.comets {
-		fade := c.brightness()
-		if fade <= 0.01 {
-			continue
-		}
-
-		// Draw a continuous one-pixel trail with a gradual intensity falloff.
-		headX := int32(math.Round(c.X))
-		headY := int32(math.Round(c.Y))
-		previous := point{X: headX, Y: headY}
-		for sample := 1; sample <= cometTrailSamples; sample++ {
-			fraction := float64(sample) / float64(cometTrailSamples)
-			position := cometTrailPoint(c, fraction)
-			trailFactor := 0.04 + 0.22*(1-fraction)
-			trailColor := colorRef(scaledColor(c.Color, fade*trailFactor))
-			procSetDCPenColor.Call(hdc, trailColor)
-			procMoveToEx.Call(hdc, uintptr(previous.X), uintptr(previous.Y), 0)
-			procLineTo.Call(hdc, uintptr(position.X), uintptr(position.Y))
-			previous = position
-		}
-
-		headRadius := int32(math.Round(c.Radius))
-		drawCometDisc(hdc, headX, headY, headRadius+1, scaledColor(c.Color, fade*0.10))
-		drawCometDisc(hdc, headX, headY, headRadius, scaledColor(c.Color, fade*0.30))
-		drawCometDisc(hdc, headX, headY, 1, scaledColor(c.Color, fade*0.88))
-	}
-
-	procSelectObject.Call(hdc, oldBrush)
-	procSelectObject.Call(hdc, oldPen)
+// BITMAPINFOHEADER for uncompressed 32-bit top-down DIBs.
+type bitmapHeader struct {
+	Size                         uint32
+	Width, Height                int32
+	Planes, BitCount             uint16
+	Compression, ImageSize       uint32
+	XPelsPerMeter, YPelsPerMeter int32
+	ColorsUsed, ColorsImportant  uint32
 }
 
-func drawCometDisc(hdc uintptr, centerX, centerY, radius int32, color colorRGB) {
-	if radius < 1 {
-		radius = 1
+func drawComets(hdc uintptr, a *cometAnimator) {
+	for _, c := range a.comets {
+		area := cometBounds(c, a.width, a.height)
+		w, h := area.Right-area.Left, area.Bottom-area.Top
+		if w <= 0 || h <= 0 {
+			continue
+		}
+		pixels := a.tile.render(a, area)
+		info := bitmapHeader{Size: uint32(unsafe.Sizeof(bitmapHeader{})), Width: w, Height: -h, Planes: 1, BitCount: 32}
+		procSetDIBitsToDevice.Call(hdc, uintptr(area.Left), uintptr(area.Top), uintptr(w), uintptr(h),
+			0, 0, 0, uintptr(h), uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&info)), 0)
+		runtime.KeepAlive(pixels)
 	}
-	colorValue := colorRef(color)
-	procSetDCBrushColor.Call(hdc, colorValue)
-	procSetDCPenColor.Call(hdc, colorValue)
-	left, top := centerX-radius, centerY-radius
-	right, bottom := centerX+radius+1, centerY+radius+1
-	procEllipse.Call(hdc, uintptr(left), uintptr(top), uintptr(right), uintptr(bottom))
 }
 
 func hideOverlay() {

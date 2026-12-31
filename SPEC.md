@@ -23,9 +23,9 @@
 
 - Show a borderless, topmost, non-activating overlay over the selected monitor only.
 - Use RGB(0, 0, 0) as the background.
-- Render four moving comets. Each has a small head and a short, one-pixel trail with a gradual intensity falloff.
-- Use a muted palette whose source RGB channels do not exceed 28/255. Fade each comet in and out over its lifetime.
-- Randomize position, direction, speed, lifetime, trail length, and palette selection. Avoid the comet's previous spawn point and nearby active comets where possible.
+- Draw a teal signature comet and three differently colored companions. Each has a soft core, a gap and a curved, tapered tail. At 1440 pixels on the short edge, the core diameter is roughly 10–14 pixels and the tail reaches 112–180 pixels behind the center.
+- Limit each RGB channel to 64/255. Fade in over two seconds, fade out over three and attenuate near edges. The palette is a design choice, not a physical luminance limit.
+- Rotate velocity at a small constant rate per lifetime. Randomize direction, turn, speed and lifetime (18–32 seconds). Prefer spawn locations away from each other and from the previous spawn.
 - Respawn a comet when its lifetime expires or its head leaves the display bounds.
 - Run the animation at approximately 15 FPS when showing the overlay. Stop the animation timer on dismissal.
 - Coordinates and trail lengths are derived from the selected display's pixel dimensions. No fixed aspect-ratio layout is used.
@@ -59,10 +59,10 @@
 
 - Native Win32/GDI rendering; no external graphics engine or asset files.
 - Reuse a fixed-size animator and a small, fixed number of comet states; do not allocate per animation frame.
-- Use stock GDI brush/pen objects for trails and comet heads.
+- Render into a reusable 32-bit top-down tile. Transfer each tile with SetDIBitsToDevice. Recompose overlapping regions without additive blending.
 - Invalidate only the small old/new comet regions between frames; do not repaint the full display on every animation tick.
 - No busy loop. The controller checks inactivity once per second; the animation timer runs at approximately 15 FPS only while visible.
-- The animation's conservative geometric footprint estimate is less than 0.05% of a 1280 × 720 canvas at peak. This is a software geometry estimate, not a photometric or burn-in measurement.
+- Target less than 0.25% lit area on tested displays. The portable suite checks non-black pixels in sampled frames. The opt-in hour test counts overlapping pixels once per frame and tracks exposure at 3440 × 1440.
 
 ## OLED considerations
 

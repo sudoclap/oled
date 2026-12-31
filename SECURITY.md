@@ -7,7 +7,7 @@ Download OLED from [GitHub Releases](https://github.com/sudoclap/oled/releases).
 In Git Bash, open the extracted folder and run
 
 ```bash
-sha256sum -c SHA256SUMS-v0.1.8-r2.txt
+sha256sum -c SHA256SUMS-v0.1.9-r1.txt
 ```
 
 Compare the EXE digest with the one published separately by the maintainer, when available. A checksum inside the ZIP only checks consistency. The binary is unsigned.

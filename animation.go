@@ -7,14 +7,11 @@ import (
 )
 
 const (
-	cometCount        = 4
-	cometTrailSamples = 5
-	cometFadeIn       = 1.4
-	cometFadeOut      = 2.0
+	cometCount   = 4
+	cometFadeIn  = 2.0
+	cometFadeOut = 3.0
 )
 
-// colorRGB stores the deliberately muted colors used by the ambient animation.
-// Every palette channel is capped at 28/255 before animation fading is applied.
 type colorRGB struct {
 	R, G, B uint8
 }
@@ -27,6 +24,7 @@ type comet struct {
 	LifeSeconds float64
 	TailLength  float64
 	Radius      float64
+	Turn        float64 // signed radians per second
 	Color       colorRGB
 }
 
@@ -40,17 +38,22 @@ type cometAnimator struct {
 	lastSpawn     [cometCount]spawnPoint
 	hasLastSpawn  [cometCount]bool
 	rng           *rand.Rand
+	tile          cometTile
 }
 
 var ambientPalette = [...]colorRGB{
-	{R: 12, G: 27, B: 25}, // muted teal
-	{R: 19, G: 15, B: 28}, // muted violet
-	{R: 28, G: 21, B: 12}, // muted amber
-	{R: 11, G: 19, B: 28}, // muted blue
-	{R: 26, G: 14, B: 21}, // muted rose
+	{0, 64, 57},  // Orbit teal, reserved for the signature comet
+	{47, 34, 62}, // violet
+	{62, 44, 22}, // amber
+	{22, 42, 64}, // blue
+	{57, 29, 43}, // rose
 }
 
-// newCometAnimator creates a small, allocation-free animation state for one display.
+// Scale with the short edge, even in portrait. Bound the cost on large panels.
+func cometScale(width, height float64) float64 {
+	return min(1.5, math.Min(width, height)/1440)
+}
+
 func newCometAnimator(width, height int32) *cometAnimator {
 	return newCometAnimatorWithSeed(width, height, time.Now().UnixNano())
 }
@@ -62,6 +65,9 @@ func newCometAnimatorWithSeed(width, height int32, seed int64) *cometAnimator {
 		height: math.Max(1, float64(height)),
 		rng:    rand.New(rand.NewSource(seed)),
 	}
+	// The longest trail spans at most 180 scaled pixels plus bend and padding.
+	side := int(math.Ceil(240*cometScale(a.width, a.height))) + 8
+	a.tile.pixels = make([]uint32, side*side)
 	for i := range a.comets {
 		a.comets[i] = a.spawnComet(i)
 	}
@@ -80,6 +86,8 @@ func (a *cometAnimator) advance(delta time.Duration) [cometCount * 2]rect {
 		c := &a.comets[i]
 		oldBounds := cometBounds(*c, a.width, a.height)
 		c.AgeSeconds += seconds
+		sin, cos := math.Sincos(c.Turn * seconds)
+		c.VelocityX, c.VelocityY = c.VelocityX*cos-c.VelocityY*sin, c.VelocityX*sin+c.VelocityY*cos
 		c.X += c.VelocityX * seconds
 		c.Y += c.VelocityY * seconds
 
@@ -103,9 +111,12 @@ func cometBounds(c comet, width, height float64) rect {
 	}
 	dx := c.VelocityX / speed
 	dy := c.VelocityY / speed
-	tailX := c.X - dx*c.TailLength
-	tailY := c.Y - dy*c.TailLength
-	margin := int32(5)
+	// A quadratic arc deviates from its endpoint chord by at most
+	// one quarter of the terminal offset. Include the full halo as well.
+	bend := c.Turn * c.TailLength * c.TailLength / (2 * speed)
+	tailX := c.X - dx*c.TailLength - dy*bend
+	tailY := c.Y - dy*c.TailLength + dx*bend
+	margin := int32(math.Ceil(2*c.Radius+math.Abs(bend)/4)) + 2
 	bounds := rect{
 		Left:   int32(math.Floor(math.Min(c.X, tailX))) - margin,
 		Top:    int32(math.Floor(math.Min(c.Y, tailY))) - margin,
@@ -148,13 +159,14 @@ func unionRects(a, b rect) rect {
 
 func (a *cometAnimator) spawnComet(index int) comet {
 	minDimension := math.Min(a.width, a.height)
+	inset := minDimension * .10
 	minimumDistance := math.Max(64, minDimension*0.14)
 	bestX, bestY := 0.0, 0.0
 	bestScore := -1.0
 
 	for attempt := 0; attempt < 24; attempt++ {
-		x := a.rng.Float64() * a.width
-		y := a.rng.Float64() * a.height
+		x := inset + a.rng.Float64()*(a.width-2*inset)
+		y := inset + a.rng.Float64()*(a.height-2*inset)
 		nearest := math.Inf(1)
 
 		if a.hasLastSpawn[index] {
@@ -180,39 +192,62 @@ func (a *cometAnimator) spawnComet(index int) comet {
 	a.lastSpawn[index] = spawnPoint{X: bestX, Y: bestY}
 	a.hasLastSpawn[index] = true
 
-	angle := a.rng.Float64() * 2 * math.Pi
-	speed := 16.0 + a.rng.Float64()*12.0
-	baseTail := clamp(minDimension*0.05, 32, 44)
-	return comet{
-		X:           bestX,
-		Y:           bestY,
-		VelocityX:   math.Cos(angle) * speed,
-		VelocityY:   math.Sin(angle) * speed,
-		LifeSeconds: 9.0 + a.rng.Float64()*7.0,
-		TailLength:  baseTail * (0.80 + a.rng.Float64()*0.20),
-		Radius:      1.8 + a.rng.Float64()*0.4,
-		Color:       ambientPalette[a.rng.Intn(len(ambientPalette))],
+	scale := cometScale(a.width, a.height)
+	// One foreground comet, two at middle distance and one farther away.
+	depth := [cometCount]float64{1, .84, .79, .68}[index]
+	size := scale * depth
+	radius := 7 * size
+	tail := (164 + 16*a.rng.Float64()) * size
+	speed := (36 + 6*a.rng.Float64()) * size
+	turn := .039 + .019*a.rng.Float64()
+	if a.rng.Intn(2) == 0 {
+		turn = -turn
 	}
+	angle := a.rng.Float64() * 2 * math.Pi
+	// Start away from the edge and point inward on short approaches.
+	x, y := bestX, bestY
+	if x < 2*inset && math.Cos(angle) < 0 || x > a.width-2*inset && math.Cos(angle) > 0 {
+		angle = math.Pi - angle
+	}
+	if y < 2*inset && math.Sin(angle) < 0 || y > a.height-2*inset && math.Sin(angle) > 0 {
+		angle = -angle
+	}
+	return comet{
+		X: x, Y: y, VelocityX: math.Cos(angle) * speed, VelocityY: math.Sin(angle) * speed,
+		AgeSeconds: 0, LifeSeconds: 18 + 14*a.rng.Float64(),
+		TailLength: tail, Radius: radius, Turn: turn, Color: a.spawnColor(index),
+	}
+}
+
+// Reserve teal for the foreground. Choose a distinct accent for each companion.
+func (a *cometAnimator) spawnColor(index int) colorRGB {
+	if index == 0 {
+		return ambientPalette[0]
+	}
+	available := ambientPalette
+	n := 1
+	for _, color := range ambientPalette[1:] {
+		used := false
+		for i, other := range a.comets {
+			if i != index && other.Color == color {
+				used = true
+				break
+			}
+		}
+		if !used {
+			available[n] = color
+			n++
+		}
+	}
+	return available[1+a.rng.Intn(n-1)]
 }
 
 func (c comet) brightness() float64 {
 	fadeIn := clamp(c.AgeSeconds/cometFadeIn, 0, 1)
 	remaining := c.LifeSeconds - c.AgeSeconds
 	fadeOut := clamp(remaining/cometFadeOut, 0, 1)
-	return math.Min(fadeIn, fadeOut)
-}
-
-func cometTrailPoint(c comet, fraction float64) point {
-	speed := math.Hypot(c.VelocityX, c.VelocityY)
-	if speed <= 0 {
-		return point{X: int32(math.Round(c.X)), Y: int32(math.Round(c.Y))}
-	}
-	dx := c.VelocityX / speed
-	dy := c.VelocityY / speed
-	return point{
-		X: int32(math.Round(c.X - dx*c.TailLength*fraction)),
-		Y: int32(math.Round(c.Y - dy*c.TailLength*fraction)),
-	}
+	t := min(fadeIn, fadeOut)
+	return t * t * (3 - 2*t)
 }
 
 func clamp(value, minimum, maximum float64) float64 {
@@ -223,14 +258,6 @@ func clamp(value, minimum, maximum float64) float64 {
 		return maximum
 	}
 	return value
-}
-
-func scaledColor(c colorRGB, factor float64) colorRGB {
-	return colorRGB{
-		R: uint8(clamp(math.Round(float64(c.R)*factor), 0, 255)),
-		G: uint8(clamp(math.Round(float64(c.G)*factor), 0, 255)),
-		B: uint8(clamp(math.Round(float64(c.B)*factor), 0, 255)),
-	}
 }
 
 func colorRef(c colorRGB) uintptr {

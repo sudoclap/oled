@@ -16,7 +16,7 @@ Run this checklist on a Windows 11 PC with at least two displays. Automated Go t
 
 - [ ] Leave the selected OLED display unused for 120 seconds.
 - [ ] Confirm that the overlay covers only the selected display.
-- [ ] Confirm that the background is pure black and four dim comets move with short fading trails.
+- [ ] Confirm that the background is pure black and four comets follow gentle arcs. Check the gap between the teal head and its tapered trail.
 - [ ] Confirm that the tray tooltip changes to `OLED - Screensaver active`.
 - [ ] Confirm that the animation stays within the selected display at its native resolution and aspect ratio.
 
@@ -60,7 +60,7 @@ Record Windows build, monitor models, display topology, and any failures with th
 - [ ] Disconnect the target. Check Waiting for display while the picker is open. Reconnect and verify status.
 - [ ] Simulate a hook installation failure. Expect Monitoring paused and no repeating errors.
 - [ ] Check No is the default in both exit dialogs. Test a blocked helper launch and verify that closing the warning stops monitoring without a success message.
-- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.8-r2.txt` from the unpacked release directory.
+- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.9-r1.txt` from the unpacked release directory.
 
 ## Session and build checks
 
@@ -72,9 +72,9 @@ Record Windows build, monitor models, display topology, and any failures with th
 - [ ] In a test profile, confirm a valid v0.1.6 choice is reused. Oversized and malformed files should be rejected without rewriting them.
 - [ ] Observe the running application with a process network monitor, separately from the build tools. Expect no app network traffic.
 
-## v0.1.8 controls
+## Tray controls
 
-- [ ] Launch with a saved display while typing elsewhere. The notice must take no focus and disappear after four seconds. Check File Properties and About OLED for 0.1.8.
+- [ ] Launch with a saved display while typing elsewhere. The notice must take no focus and disappear after four seconds.
 - [ ] Start now with the tray on the OLED. The menu release must leave the comets visible. Move deliberately to dismiss. Repeat with the tray on a different monitor.
 - [ ] Use Dismiss from another screen. Confirm a fresh two-minute delay.
 - [ ] Pause while active. Wait more than two minutes, lock and unlock. Confirm Paused until Resume. Verify a fresh two-minute delay after Resume.
@@ -82,14 +82,30 @@ Record Windows build, monitor models, display topology, and any failures with th
 - [ ] Check pause across a display change. Test Cancel on initial setup and while waiting for a missing display.
 - [ ] Check the four tray icons on light and dark desktops at 100% and 150%. Test repeated transitions for leaked GDI or USER objects.
 
-## Revision 2
+## Display picker and resources
 
-- [ ] Check About for rev. 2 and file properties for 0.1.8.2.
+- [ ] Check About for v0.1.9 (rev. 1) and file properties for 0.1.9.1.
 - [ ] Move the picker between 100%, 150% and 200% displays. Check scrolling, arrow keys, Tab, Identify, Enter and Escape. Cancel must leave the saved choice intact.
 - [ ] Try foreground windows split 60/40, 50/50 and 40/60. Move the pointer before starting the overlay. Verify typing in an empty text editor on the other display.
 - [ ] Compare a minute each of monitoring, active animation and pause. Run `.\tools\Measure-OLED.ps1 -Seconds 60` from PowerShell on the other display. Repeat after 20 start and dismiss cycles. Compare private memory and handles after warm-up. Inspect GDI and USER objects separately in Task Manager.
 
 The optional Windows checks workflow runs only when started manually. It tests a hidden picker with 12 simulated entries, builds and verifies metadata. It does not publish artifacts or exercise real monitors.
+
+## Ambient Comets
+
+- [ ] Compare with v0.1.8 revision 2 at normal viewing distance. Check 3440 × 1440, then a 16:9 screen if available. Use the same panel settings for each comparison.
+- [ ] Let several comets fade and respawn. Check for flicker, rectangular edges, color changes at crossings and trails left behind after motion.
+- [ ] Start, dismiss, pause and resume repeatedly. Check typing on the other display, lock and unlock, then verify both exit paths.
+- [ ] Compare the PowerShell samples above against the previous build on the same PC.
+
+For an optional one-hour simulation and benchmarks run these commands in Git Bash with Go installed.
+
+```bash
+OLED_LONG_TEST=1 go test -run TestHour -v -count=1
+go test -run '^$' -bench 'Motion|Raster' -benchmem
+```
+
+The simulation tracks pixels in test memory. It does not capture the desktop. Benchmarks exclude Windows presentation. On Windows, the normal test suite also copies a tile into an offscreen GDI bitmap and checks a pixel.
 
 ## Build checks
 

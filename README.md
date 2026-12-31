@@ -10,9 +10,9 @@
 
 *Still working? Your OLED doesn't have to.*
 
-A lightweight screensaver for multi-monitor setups. Keep working on your other displays while four dim comets drift across your OLED.
+A lightweight screensaver for multi-monitor setups. Keep working on your other displays while four comets drift across your OLED. Look for the teal one from the tray icon.
 
-[Download for Windows 11 x64](https://github.com/sudoclap/oled/releases) · v0.1.8 (rev. 2) · [MIT](LICENSE)
+[Download for Windows 11 x64](https://github.com/sudoclap/oled/releases) · v0.1.9 · [MIT](LICENSE)
 
 ## Give your OLED a break
 
