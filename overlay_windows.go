@@ -9,6 +9,12 @@ import (
 	"unsafe"
 )
 
+func pauseMonitoring(message string, err error) {
+	state.monitoringPaused = true
+	updateTrayStatus()
+	showError(message+" Restart OLED to retry.", err)
+}
+
 func showOverlay() {
 	if state.overlayOn || state.targetMonitor == 0 {
 		return
@@ -30,7 +36,7 @@ func showOverlay() {
 		)
 		runtime.KeepAlive(overlayTitle)
 		if hwnd == 0 {
-			showError("Could not create the OLED screensaver window.", syscall.GetLastError())
+			pauseMonitoring("Could not create the OLED screensaver window.", syscall.GetLastError())
 			return
 		}
 		state.overlay = hwnd
@@ -48,7 +54,7 @@ func showOverlay() {
 	if ok == 0 {
 		removeKeyboardHook()
 		state.previousCursor = 0
-		showError("Could not place the OLED overlay on the selected display.", callErr)
+		pauseMonitoring("Could not place the OLED overlay on the selected display.", callErr)
 		return
 	}
 
@@ -57,7 +63,7 @@ func showOverlay() {
 	procShowWindow.Call(state.overlay, swShowNoActivate)
 	if timer, _, timerErr := procSetTimer.Call(state.overlay, timerAnimation, uintptr(animationIntervalMs), 0); timer == 0 {
 		hideOverlay()
-		showError("Could not start the OLED ambient animation timer.", timerErr)
+		pauseMonitoring("Could not start the OLED ambient animation timer.", timerErr)
 		return
 	}
 	updateTrayStatus()

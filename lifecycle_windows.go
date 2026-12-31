@@ -188,7 +188,7 @@ func addTrayIcon() bool {
 	data := makeNotifyIconData(nifMessage | nifIcon | nifTip)
 	data.CallbackMessage = wmAppTray
 	data.Icon = icon
-	setNotifyTooltip(&data, "OLED - Monitoring")
+	setNotifyTooltip(&data, "OLED - "+currentStatus())
 	ok, _, _ := procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&data)))
 	runtime.KeepAlive(&data)
 	if ok == 0 {
@@ -218,16 +218,16 @@ func setNotifyTooltip(data *notifyIconDataW, text string) {
 	copy(data.Tip[:], encoded)
 }
 
+func currentStatus() string {
+	return monitoringStatus(state.targetMonitor != 0, state.monitoringPaused, state.overlayOn)
+}
+
 func updateTrayStatus() {
 	if !state.trayAdded {
 		return
 	}
 	data := makeNotifyIconData(nifTip)
-	if state.overlayOn {
-		setNotifyTooltip(&data, "OLED - Screensaver active")
-	} else {
-		setNotifyTooltip(&data, "OLED - Monitoring")
-	}
+	setNotifyTooltip(&data, "OLED - "+currentStatus())
 	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&data)))
 	runtime.KeepAlive(&data)
 }
@@ -252,10 +252,7 @@ func showTrayMenu() {
 	}
 	defer procDestroyMenu.Call(menu)
 
-	status := "Status: Monitoring"
-	if state.overlayOn {
-		status = "Status: Screensaver active"
-	}
+	status := "Status: " + currentStatus()
 	appendTrayMenuItem(menu, mfString|mfGray, 0, status)
 	appendTrayMenuItem(menu, mfString|mfGray, 0, "Display: "+state.target.FriendlyName)
 	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
@@ -294,9 +291,9 @@ func appendTrayMenuItem(menu uintptr, flags uint32, id uintptr, label string) {
 }
 
 func showStatusDialog() {
-	status := "Monitoring"
-	if state.overlayOn {
-		status = "Screensaver active"
+	status := currentStatus()
+	if state.monitoringPaused && state.targetMonitor != 0 {
+		status += ". Restart OLED to retry."
 	}
 	message := fmt.Sprintf(
 		"OLED is running.\n\nStatus: %s\nDisplay: %s\nIdle timeout: 2 minutes\n\nActivity on other displays does not wake the selected OLED display.\n\nTo stop OLED, right-click the tray icon and choose Exit OLED, or run OLED-m1-idler.exe again.",
@@ -310,51 +307,54 @@ func requestExitFromTray() {
 	question := "Exit OLED?\n\nThis stops display monitoring, closes the screensaver overlay, removes the tray icon, and releases the input hooks and timers. Your selected display preference will be kept."
 	text, _ := syscall.UTF16PtrFromString(question)
 	caption, _ := syscall.UTF16PtrFromString("Exit OLED")
-	result, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(caption)), mbYesNo|mbIconQuestion|mbSetForeground)
+	result, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(caption)), mbYesNo|mbDefaultNo|mbIconQuestion|mbSetForeground)
 	runtime.KeepAlive(text)
 	runtime.KeepAlive(caption)
 	if result != idYes {
 		return
 	}
-	startExitConfirmationHelper()
+	hideOverlay()
+	procKillTimer.Call(state.controller, timerController)
+	if err := startExitConfirmationHelper(); err != nil {
+		showError("OLED will close after this message. The exit could not be independently verified.", err)
+	}
+	requestQuit()
 }
 
 // startExitConfirmationHelper launches a temporary process that waits for this controller to exit.
 // The helper opens a process handle before the controller is asked to close.
-func startExitConfirmationHelper() {
+func startExitConfirmationHelper() error {
 	pid := uint32(os.Getpid())
 	eventName := exitReadyEventName(pid)
 	eventNamePtr, err := syscall.UTF16PtrFromString(eventName)
 	if err != nil {
-		showError("Could not prepare the OLED exit confirmation.", err)
-		return
+		return err
 	}
 	event, _, callErr := procCreateEventW.Call(0, 1, 0, uintptr(unsafe.Pointer(eventNamePtr)))
 	runtime.KeepAlive(eventNamePtr)
 	if event == 0 {
-		showError("Could not create the OLED exit confirmation event. OLED will remain running.", callErr)
-		return
+		return callErr
 	}
 	defer procCloseHandle.Call(event)
 
 	executable, err := os.Executable()
 	if err != nil {
-		showError("Could not locate OLED for the exit confirmation helper. OLED will remain running.", err)
-		return
+		return err
 	}
 	command := exec.Command(executable, "--confirm-exit", strconv.FormatUint(uint64(pid), 10))
 	if err := command.Start(); err != nil {
-		showError("Could not start the exit confirmation helper. OLED will remain running.", err)
-		return
+		return err
 	}
 	_ = command.Process.Release()
 
 	ready, _, waitErr := procWaitForSingleObject.Call(event, readyWaitTimeoutMs)
-	if ready != waitObject0 {
-		showError("The exit confirmation helper did not become ready. OLED has been left running; no shutdown was reported.", waitErr)
-		return
+	if ready == waitTimeout {
+		return fmt.Errorf("confirmation helper timed out")
 	}
-	requestQuit()
+	if ready != waitObject0 {
+		return waitErr
+	}
+	return nil
 }
 
 func exitReadyEventName(pid uint32) string {
@@ -394,7 +394,7 @@ func runExitConfirmationHelper(pid uint32) {
 		return
 	}
 
-	showInfo("OLED has fully shut down.\n\nThe monitoring process has exited. Its overlay, tray icon, timers, and input hooks have been released.\n\nThis is a temporary confirmation window. Click OK to close it; after that, no OLED process will remain running.")
+	showExitConfirmation()
 }
 
 // handleExistingInstance is used by a second launch. It waits for the first process to exit.
@@ -402,7 +402,7 @@ func handleExistingInstance(hwnd uintptr) {
 	question := "OLED is already running.\n\nDo you want to exit the running instance?\n\nChoose No to leave OLED running."
 	questionText, _ := syscall.UTF16PtrFromString(question)
 	caption, _ := syscall.UTF16PtrFromString("OLED is already running")
-	answer, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(questionText)), uintptr(unsafe.Pointer(caption)), mbYesNo|mbIconQuestion|mbSetForeground)
+	answer, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(questionText)), uintptr(unsafe.Pointer(caption)), mbYesNo|mbDefaultNo|mbIconQuestion|mbSetForeground)
 	runtime.KeepAlive(questionText)
 	runtime.KeepAlive(caption)
 	if answer != idYes {
@@ -438,7 +438,7 @@ func handleExistingInstance(hwnd uintptr) {
 		}
 		return
 	}
-	showInfo("OLED has fully shut down.\n\nThe monitoring process has exited and released its windows, timers, tray icon, and input hooks.\n\nThis is a temporary confirmation window. Click OK to close it; after that, no OLED process will remain running.")
+	showExitConfirmation()
 }
 
 func unregisterRawInput() {
@@ -458,6 +458,40 @@ func unregisterRawInput() {
 	runtime.KeepAlive(&devices)
 	state.rawInputReady = false
 }
+
+// The requester has no other windows. A thread timer runs inside the native
+// dialog loop, so the confirmation never requires a background worker.
+func showExitConfirmation() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	timer, _, _ := procSetTimer.Call(0, 0, 4000, closeNoticeCallback)
+	if timer == 0 {
+		showInfo("OLED monitoring has stopped. Click OK to close this notice.")
+		return
+	}
+	defer procKillTimer.Call(0, timer)
+	showInfo("OLED monitoring has stopped.\n\nThis notice closes automatically in four seconds.")
+}
+
+var (
+	procEnumThreadWindows  = user32.NewProc("EnumThreadWindows")
+	procGetCurrentThreadID = kernel32.NewProc("GetCurrentThreadId")
+	procGetClassName       = user32.NewProc("GetClassNameW")
+	closeDialogCallback    = syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
+		var name [16]uint16
+		procGetClassName.Call(hwnd, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)))
+		if syscall.UTF16ToString(name[:]) == "#32770" {
+			procPostMessageW.Call(hwnd, wmClose, 0, 0)
+			return 0
+		}
+		return 1
+	})
+	closeNoticeCallback = syscall.NewCallback(func(_ uintptr, _ uint32, _ uintptr, _ uint32) uintptr {
+		thread, _, _ := procGetCurrentThreadID.Call()
+		procEnumThreadWindows.Call(thread, closeDialogCallback, 0)
+		return 0
+	})
+)
 
 func showInfo(message string) {
 	text, _ := syscall.UTF16PtrFromString(message)

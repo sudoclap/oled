@@ -33,7 +33,7 @@ func showDisplayPicker() bool {
 	}
 	state.picker = picker
 
-	instruction, _ := syscall.UTF16PtrFromString("Choose the OLED monitor. Identify marks the physical screen; candidate numbers are local to this list.")
+	instruction, _ := syscall.UTF16PtrFromString("Choose one display. Mirrored displays are excluded. Use Identify to check the screen.")
 	createPickerControl(staticClassPtr, instruction, wsChild|wsVisible, 18, 14, 675, 28, picker, 0)
 
 	for i, candidate := range state.candidates {

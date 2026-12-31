@@ -3,7 +3,10 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
+	"syscall"
 	"unsafe"
 )
 
@@ -120,9 +123,6 @@ func lowLevelKeyboardProc(code int32, wParam uintptr, keyboard *lowLevelKeyboard
 		return callNextKeyboardHook(code, wParam, uintptr(unsafe.Pointer(keyboard)))
 	}
 	vk := uint16(keyboard.VirtualKey)
-	if vk >= uint16(len(state.suppressedKeys)) {
-		return callNextKeyboardHook(code, wParam, uintptr(unsafe.Pointer(keyboard)))
-	}
 	keyDown := wParam == wmKeyDown || wParam == wmSysKeyDown
 	keyUp := wParam == wmKeyUp || wParam == wmSysKeyUp
 	if !keyDown && !keyUp {
@@ -150,14 +150,10 @@ func lowLevelKeyboardProc(code int32, wParam uintptr, keyboard *lowLevelKeyboard
 
 	action := keyboardPass
 	if state.overlayOn {
-		action = decideTargetKeyboardAction(
-			vk,
-			true,
-			foregroundInputTargetsDisplay(),
-			state.altDown,
-			state.ctrlDown,
-			state.winDown,
-		)
+		action = decideTargetKeyboardAction(vk, keyboardContext{
+			overlay: true, targetForeground: foregroundInputTargetsDisplay(),
+			alt: state.altDown, ctrl: state.ctrlDown, win: state.winDown,
+		})
 	}
 	switch action {
 	case keyboardWake:
@@ -208,12 +204,13 @@ func installKeyboardHook() bool {
 	}
 	hook, _, callErr := procSetWindowsHookExW.Call(whKeyboardLL, keyboardHookCallback, state.instance, 0)
 	if hook == 0 {
-		state.keyboardHookFailed = true
-		showError("Could not install the temporary keyboard protection hook. The OLED overlay was not shown.", callErr)
+		state.monitoringPaused = true
+		updateTrayStatus()
+		showError("Could not protect keyboard input. Monitoring is paused. Restart OLED to retry.", callErr)
 		return false
 	}
 	state.keyboardHook = hook
-	state.keyboardHookFailed = false
+	state.monitoringPaused = false
 	return true
 }
 
@@ -228,24 +225,34 @@ func removeKeyboardHook() {
 	state.winDown = false
 }
 
+var (
+	procDwmGetWindowAttribute = syscall.NewLazyDLL(filepath.Join(os.Getenv("SystemRoot"), "System32", "dwmapi.dll")).NewProc("DwmGetWindowAttribute")
+	procIsIconic              = user32.NewProc("IsIconic")
+)
+
 func foregroundInputTargetsDisplay() bool {
 	foreground, _, _ := procGetForegroundWindow.Call()
 	if foreground == 0 {
 		return false
 	}
 
-	var windowRect rect
-	if ok, _, _ := procGetWindowRect.Call(foreground, uintptr(unsafe.Pointer(&windowRect))); ok == 0 {
+	if minimized, _, _ := procIsIconic.Call(foreground); minimized != 0 {
 		return false
+	}
+	var windowRect rect
+	const extendedFrameBounds = 9
+	hr, _, _ := procDwmGetWindowAttribute.Call(foreground, extendedFrameBounds, uintptr(unsafe.Pointer(&windowRect)), unsafe.Sizeof(windowRect))
+	if int32(hr) < 0 {
+		if ok, _, _ := procGetWindowRect.Call(foreground, uintptr(unsafe.Pointer(&windowRect))); ok == 0 {
+			return false
+		}
 	}
 	if !rectIntersects(windowRect, state.targetRect) {
 		return false
 	}
 	var cursor point
-	if !rectContainsRect(state.targetRect, windowRect) {
-		if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
-			return false
-		}
+	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
+		return false
 	}
 	return foregroundRectTargetsDisplay(windowRect, state.targetRect, cursor)
 }

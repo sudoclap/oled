@@ -8,111 +8,44 @@
 
 # OLED
 
-A small, offline OLED screensaver for Windows 11.
+Protect one OLED display while you work on another.
 
-Current release: **v0.1.4** · Windows 11 x64 · Go standard library only.
+**v0.1.6** · Windows 11 x64 · Portable · MIT
 
-OLED blanks one selected physical display after two minutes of display-specific inactivity. The screen stays predominantly black, with four dim moving comets to show that the screensaver is active.
+## Quick start
 
-## How it works
+1. Run `OLED-m1-idler.exe`. On first launch, click **Identify**, then **Use display** on the matching row.
+2. Close the startup notice. The tray icon shows **Monitoring**.
+3. After two minutes of inactivity on the selected display, four dim comets move across a black background. You can keep working on your other display.
 
-1. Run `OLED-m1-idler.exe`.
-2. On first launch, use **Identify** to mark a physical display, then choose **Use display**. OLED remembers the display for later launches.
-3. OLED shows a startup confirmation and adds an icon to the Windows system tray. Close the confirmation to leave OLED running in the tray.
-4. After **two minutes without input attributed to the selected display**, the screensaver appears on that display only.
-5. Mouse activity on the selected display, **Space**, or **Escape** dismisses the screensaver. Activity on other displays does not reset its idle timer or dismiss it.
+Move the mouse onto the protected screen to uncover it. **Esc** also works when the foreground window belongs to that screen. **Space** never wakes the screen. Monitoring resumes after you dismiss the screensaver.
 
-The tray tooltip shows **Monitoring** or **Screensaver active**. Right-click the icon for status and exit options; double-click it to show the current status. If Windows Explorer restarts, OLED re-adds its tray icon.
+## Stop OLED
 
-## Keyboard behavior while the screensaver is visible
+Right-click the tray icon and choose **Exit OLED**, or run the EXE again. Choose **Yes** to stop monitoring. **No** is the default.
 
-OLED uses a temporary keyboard hook only while the overlay is visible.
+A temporary process waits for Windows to confirm that the monitor process has exited. Its success notice closes after four seconds or when you click **OK**. If verification fails, OLED reports the problem. After a tray helper startup failure, dismiss the warning to finish exiting.
 
-- **Space** and **Escape** dismiss the overlay when the foreground window belongs to the selected display. The wake key press is consumed.
-- Ordinary key presses directed to an application on the selected display are blocked while the overlay is visible. They are not sent to the application behind the overlay.
-- Common Windows navigation shortcuts such as **Alt+Tab**, **Alt+Esc**, **Ctrl+Esc**, and Windows-key shortcuts remain available.
-- Keyboard input directed to a window on another display is passed through.
+Double-click the tray icon to check the status. **Waiting for display** means you need to reconnect or select a display. For **Monitoring paused**, check the error and restart OLED.
 
-Windows does not assign a physical keyboard to an individual monitor. OLED attributes keyboard input using the foreground window. If a window spans displays, the pointer position is used as a best-effort tie-breaker.
+## Display and keyboard behavior
 
-## Screensaver
+Use an extended desktop. OLED covers one display at a time and skips mirrored outputs. If Windows cannot supply a stable device path, OLED asks you to confirm the display again on the next launch or layout change.
 
-- Pure-black background (`RGB 0, 0, 0`).
-- Four small, moving comets with short, fading one-pixel trails.
-- Muted colors; palette channels are capped at 28/255 before fading.
-- Randomized positions, directions, lifetimes, and colors. New positions avoid the comet's previous spawn point and nearby active comets where possible.
-- Approximately 15 FPS while visible. Only the small regions around moving comets are invalidated.
-- Coordinates are based on the selected display's actual pixel dimensions, so the animation adapts to 16:9, 21:9, 21:10, 32:9, and other formats.
+Keyboard activity follows the foreground window. For a near-even split between displays, the pointer breaks the tie. While the selected screen is covered, OLED blocks ordinary keys directed there, including Space. The temporary keyboard hook stays until blocked keys are released. Common Windows navigation shortcuts remain available. OLED is a screensaver, not a security lock.
 
-The animation is deliberately restrained. Its estimated illuminated pixel footprint is below 0.05% of a 1280 × 720 canvas at peak; this is a geometric software estimate, not a measurement of emitted light or a guarantee against burn-in. Keep the monitor's built-in OLED care features enabled. For longer breaks, use the monitor's standby or Windows display power settings.
+Keep the monitor’s built-in panel care enabled. Use standby for longer breaks. A screensaver cannot guarantee protection against burn-in.
 
-## Display selection and local data
+## Local data
 
-OLED enumerates active Windows display paths and identifies monitors using their device path and available EDID information. It does not assume that `DISPLAY1`, the primary display, or the number shown in Windows Settings identifies the OLED.
+OLED uses Windows input events in memory. It does not log keystrokes, contact a server, collect telemetry or enable autostart. It saves only the configuration version and display identity in `%LOCALAPPDATA%\OLED\config.json`, using a temporary file during updates. If LOCALAPPDATA is unavailable, it uses the user configuration directory.
 
-The selected display identity is stored in:
+To choose a different display, exit OLED and rename the configuration file before starting again.
 
-```text
-%LOCALAPPDATA%\OLED\config.json
-```
+## Build and verify
 
-This is the only persistent application file. It stores the configuration version and selected display identity; it does not contain input history. Configuration updates use a temporary file in the same directory and replace the previous file after a successful write. A forced termination during a write may leave a temporary `.config-*.tmp` file.
+Run `build-windows.cmd` with Go 1.22 or later on Windows x64. The script runs tests and vet before building the EXE. Only the Go standard library and Windows system APIs are required.
 
-If the selected display is disconnected or its device path changes, OLED asks you to select a display again. To choose another display manually, exit OLED and remove `config.json` before restarting.
+The EXE is unsigned and may trigger SmartScreen. From the extracted release directory, run `sha256sum -c SHA256SUMS-v0.1.6.txt` in Git Bash. A matching checksum verifies file consistency, not publisher identity.
 
-In mirrored/clone mode, Windows exposes one logical display surface. An application cannot blank only one physical panel in that clone group.
-
-## Exit and process shutdown
-
-There are two ways to exit OLED:
-
-- Right-click the tray icon and choose **Exit OLED**, then confirm.
-- Run `OLED-m1-idler.exe` again. OLED asks whether you want to exit the existing instance; choose **Yes** to close it or **No** to leave it running.
-
-OLED removes its tray icon, stops its timers, unregisters Raw Input, removes the temporary keyboard hook, destroys its windows, releases its GDI resources, and exits. The process requesting shutdown waits for a Windows process handle to become signaled. For a tray-initiated exit, a short-lived helper is started before the controller receives the shutdown request; when the EXE is launched a second time, that second instance performs the wait. In both cases, success is shown only after Windows signals that the controller has terminated.
-
-While the final success message is open, only the short-lived requester remains; it does not monitor input or control a display. Click **OK** to close it. After the message is closed, no OLED process remains. If Windows cannot verify shutdown within 20 seconds, OLED shows an error instead of claiming that it has exited.
-
-No process runs after you close the final confirmation. OLED does not start automatically with Windows.
-
-## Code map
-
-- `main_windows.go` — application startup, message loop, and controller state.
-- `display_windows.go` / `picker_windows.go` — Windows display enumeration and monitor selection.
-- `input_windows.go` / `logic.go` — Raw Input, display attribution, and keyboard shielding policy.
-- `overlay_windows.go` / `animation.go` — full-screen overlay and comet animation.
-- `lifecycle_windows.go` — tray integration, single-instance control, and verified shutdown.
-- `config.go` — versioned per-user configuration and atomic writes.
-
-The project intentionally keeps these components small and uses the Go standard library only.
-
-## Build and test
-
-Requires Go 1.22 or later on Windows x64. No third-party Go modules are used.
-
-```bat
-build-windows.cmd
-```
-
-Run the logic and configuration tests with:
-
-```bash
-go test ./...
-go test -race ./...
-```
-
-The build script runs tests and `go vet`, then creates `OLED-m1-idler.exe` in the repository root.
-
-See [TESTING.md](TESTING.md) for the manual Windows test checklist.
-
-## Privacy and system changes
-
-OLED makes no network calls and includes no telemetry. It does not install a service, scheduled task, autostart entry, or registry setting. It does not log or store keystrokes. Input is processed in memory only to attribute activity to the selected display and to protect the application behind the overlay.
-
-## SmartScreen
-
-Release binaries are currently unsigned. Windows may show a SmartScreen reputation warning for a new or unsigned executable. Verify the SHA-256 checksum published with each release before running it.
-
-## License
-
-[MIT](LICENSE)
+[Specification](SPEC.md) · [Windows tests](TESTING.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [License](LICENSE)

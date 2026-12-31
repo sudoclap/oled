@@ -49,14 +49,11 @@ type lowLevelKeyboardData struct {
 	ExtraInfo  uintptr
 }
 
-const (
-	wakeKeySpace  uint16 = 0x20
-	wakeKeyEscape uint16 = 0x1B
-)
+const wakeKeyEscape uint16 = 0x1B
 
-// isWakeKey identifies the default keys that dismiss the OLED overlay.
+// isWakeKey identifies the single default key that dismisses the OLED overlay.
 func isWakeKey(vk uint16) bool {
-	return vk == wakeKeySpace || vk == wakeKeyEscape
+	return vk == wakeKeyEscape
 }
 
 type keyboardAction uint8
@@ -67,10 +64,15 @@ const (
 	keyboardWake
 )
 
+type keyboardContext struct {
+	overlay, targetForeground bool
+	alt, ctrl, win            bool
+}
+
 // decideTargetKeyboardAction keeps system navigation available while ensuring
 // ordinary keys never reach the app hidden behind the OLED overlay.
-func decideTargetKeyboardAction(vk uint16, overlayOn, targetForeground, altDown, ctrlDown, winDown bool) keyboardAction {
-	if !overlayOn || !targetForeground || isSystemNavigationKey(vk, altDown, ctrlDown, winDown) {
+func decideTargetKeyboardAction(vk uint16, ctx keyboardContext) keyboardAction {
+	if !ctx.overlay || !ctx.targetForeground || isSystemNavigationKey(vk, ctx.alt, ctx.ctrl, ctx.win) {
 		return keyboardPass
 	}
 	if isWakeKey(vk) {
@@ -88,21 +90,40 @@ func rectIntersects(a, b rect) bool {
 	return a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top
 }
 
-func rectContainsRect(outer, inner rect) bool {
-	return inner.Left >= outer.Left && inner.Top >= outer.Top && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom
-}
-
-// foregroundRectTargetsDisplay attributes a window to the target display.
-// Windows fully contained by the display are unambiguous. A window spanning
-// displays is attributed using the current cursor position as a best-effort tie-breaker.
-func foregroundRectTargetsDisplay(windowRect, targetRect rect, cursor point) bool {
-	if !rectIntersects(windowRect, targetRect) {
+// A narrow border outside a maximized window should not move keyboard focus
+// to the pointer's display. Only a near-even split uses the pointer.
+func foregroundRectTargetsDisplay(window, target rect, cursor point) bool {
+	if !rectIntersects(window, target) {
 		return false
 	}
-	if rectContainsRect(targetRect, windowRect) {
+	width := int64(window.Right) - int64(window.Left)
+	height := int64(window.Bottom) - int64(window.Top)
+	if width <= 0 || height <= 0 {
+		return false
+	}
+	x := min(window.Right, target.Right) - max(window.Left, target.Left)
+	y := min(window.Bottom, target.Bottom) - max(window.Top, target.Top)
+	share := float64(x) * float64(y) / (float64(width) * float64(height))
+	if share >= 0.55 {
 		return true
 	}
-	return pointInsideRect(cursor, targetRect)
+	if share <= 0.45 {
+		return false
+	}
+	return pointInsideRect(cursor, target)
+}
+
+func monitoringStatus(connected, paused, active bool) string {
+	switch {
+	case !connected:
+		return "Waiting for display"
+	case paused:
+		return "Monitoring paused"
+	case active:
+		return "Screensaver active"
+	default:
+		return "Monitoring"
+	}
 }
 
 func isModifierKey(vk uint16) bool {

@@ -11,7 +11,7 @@ func TestIsWakeKey(t *testing.T) {
 		vk   uint16
 		want bool
 	}{
-		{name: "Space", vk: 0x20, want: true},
+		{name: "Space does not wake", vk: 0x20, want: false},
 		{name: "Escape", vk: 0x1B, want: true},
 		{name: "A does not dismiss", vk: 0x41, want: false},
 		{name: "Tab does not dismiss", vk: 0x09, want: false},
@@ -120,7 +120,7 @@ func TestTargetKeyboardAction(t *testing.T) {
 		alt, ctrl, win            bool
 		want                      keyboardAction
 	}{
-		{"Space wakes selected display", wakeKeySpace, true, true, false, false, false, keyboardWake},
+		{"Space is suppressed on selected display", 0x20, true, true, false, false, false, keyboardSuppress},
 		{"Escape wakes selected display", wakeKeyEscape, true, true, false, false, false, keyboardWake},
 		{"Letter is shielded", 0x41, true, true, false, false, false, keyboardSuppress},
 		{"Tab is shielded without Alt", 0x09, true, true, false, false, false, keyboardSuppress},
@@ -132,10 +132,50 @@ func TestTargetKeyboardAction(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := decideTargetKeyboardAction(test.vk, test.overlay, test.targetForeground, test.alt, test.ctrl, test.win)
+			got := decideTargetKeyboardAction(test.vk, keyboardContext{overlay: test.overlay, targetForeground: test.targetForeground, alt: test.alt, ctrl: test.ctrl, win: test.win})
 			if got != test.want {
 				t.Fatalf("decideTargetKeyboardAction() = %v, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+func TestDisplayBoundaries(t *testing.T) {
+	target := rect{0, 0, 3440, 1440}
+	for _, tt := range []struct {
+		name   string
+		bounds rect
+		cursor point
+		want   bool
+	}{
+		{"maximized OLED", rect{-8, -8, 3448, 1448}, point{3500, 500}, true},
+		{"maximized neighbor", rect{3432, -8, 6008, 1448}, point{3000, 500}, false},
+		{"negative neighbor", rect{-1928, -8, 8, 1088}, point{10, 50}, false},
+		{"mostly target", rect{3000, 0, 3600, 500}, point{3550, 250}, true},
+		{"empty", rect{150, 150, 150, 300}, point{150, 150}, false},
+		{"even split pointer outside", rect{-50, 0, 50, 100}, point{-20, 30}, false},
+		{"even split pointer inside", rect{-50, 0, 50, 100}, point{20, 30}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := foregroundRectTargetsDisplay(tt.bounds, target, tt.cursor); got != tt.want {
+				t.Fatalf("got %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMonitoringStatus(t *testing.T) {
+	for _, tt := range []struct {
+		connected, paused, active bool
+		want                      string
+	}{
+		{false, true, false, "Waiting for display"},
+		{true, true, false, "Monitoring paused"},
+		{true, false, true, "Screensaver active"},
+		{true, false, false, "Monitoring"},
+	} {
+		if got := monitoringStatus(tt.connected, tt.paused, tt.active); got != tt.want {
+			t.Errorf("got %q, want %q", got, tt.want)
+		}
 	}
 }

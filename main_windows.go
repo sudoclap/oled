@@ -11,7 +11,6 @@ import (
 	"os"
 	"runtime"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -78,6 +77,7 @@ const (
 	mbIconError     = 0x00000010
 	mbIconInfo      = 0x00000040
 	mbIconQuestion  = 0x00000020
+	mbDefaultNo     = 0x100
 	mbYesNo         = 0x00000004
 	mbSetForeground = 0x00010000
 	idYes           = 6
@@ -153,7 +153,7 @@ type appState struct {
 	identifyWindow     uintptr
 	identifyText       *uint16
 	keyboardHook       uintptr
-	keyboardHookFailed bool
+	monitoringPaused   bool
 	suppressedKeys     [256]bool
 	altDown            bool
 	ctrlDown           bool
@@ -428,7 +428,7 @@ func main() {
 }
 
 func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
-	if state.taskbarCreatedMsg != 0 && message == state.taskbarCreatedMsg && hwnd == state.controller {
+	if state.ready && state.taskbarCreatedMsg != 0 && message == state.taskbarCreatedMsg && hwnd == state.controller {
 		state.trayAdded = false
 		if !addTrayIcon() {
 			procSetTimer.Call(state.controller, timerTrayRestore, 1_000, 0)
@@ -564,9 +564,10 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 }
 
 func requestQuit() {
+	hideOverlay()
 	if state.controller != 0 {
 		procKillTimer.Call(state.controller, timerController)
-		procPostMessageW.Call(state.controller, wmClose, 0, 0)
+		procDestroyWindow.Call(state.controller)
 	}
 }
 
@@ -577,10 +578,12 @@ func tickNow() uint64 {
 
 func setTarget(candidate monitorCandidate) {
 	state.target = candidate
+	state.monitoringPaused = false
 	state.targetMonitor = candidate.Monitor
 	state.targetRect = candidate.Rect
 	state.lastTargetInputMs = tickNow()
 	primeCursorBaseline()
+	updateTrayStatus()
 }
 
 func checkTargetInactivity() {
@@ -588,17 +591,33 @@ func checkTargetInactivity() {
 		return
 	}
 	trackCursorMovement()
-	if state.overlayOn || state.keyboardHookFailed {
+	if state.overlayOn || state.monitoringPaused {
 		return
 	}
 	if tickNow()-state.lastTargetInputMs < idleThresholdMs {
 		return
 	}
-	showOverlay()
+	// Check again before covering a desktop surface, even if Windows missed
+	// a display-change notification while the controller was idle.
+	displays, err := enumerateActiveDisplays()
+	if err != nil {
+		pauseMonitoring("Could not verify the selected display.", err)
+		return
+	}
+	for _, d := range displays {
+		if d.IdentityKey == state.target.IdentityKey && d.Monitor == state.targetMonitor && d.Rect == state.targetRect {
+			showOverlay()
+			return
+		}
+	}
+	handleDisplayChange()
 }
 
 func handleDisplayChange() {
+	state.targetMonitor = 0
+	state.targetRect = rect{}
 	hideOverlay()
+	updateTrayStatus()
 	if state.identifyWindow != 0 {
 		procDestroyWindow.Call(state.identifyWindow)
 		state.identifyWindow = 0
@@ -619,21 +638,10 @@ func handleDisplayChange() {
 		setTarget(candidate)
 		return
 	}
-	state.targetMonitor = 0
-	state.targetRect = rect{}
 	if !showDisplayPicker() {
 		showError("The selected OLED monitor is no longer available. Restart OLED after reconnecting the display.", nil)
 		requestQuit()
 	}
-}
-
-func findCandidateByIdentity(candidates []monitorCandidate, identity string) (monitorCandidate, bool) {
-	for _, candidate := range candidates {
-		if strings.EqualFold(candidate.IdentityKey, identity) {
-			return candidate, true
-		}
-	}
-	return monitorCandidate{}, false
 }
 
 func cleanup() {

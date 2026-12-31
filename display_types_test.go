@@ -41,3 +41,28 @@ func TestMonitorIdentityFallsBackToEDID(t *testing.T) {
 		t.Fatalf("monitorIdentityKey() = %q, want %q", got, want)
 	}
 }
+
+func TestSharedSource(t *testing.T) {
+	a := displayConfigPathSourceInfo{ID: 3, AdapterID: luid{LowPart: 1}}
+	b := a
+	b.AdapterID.LowPart++
+	c := a
+	c.ID++
+	clone := a
+	clone.StatusFlags = 1
+	paths := []displayConfigPathInfo{{SourceInfo: a}, {SourceInfo: b}, {SourceInfo: c}, {SourceInfo: clone}}
+	if !sharedSource(paths, a) || !sharedSource(paths, clone) || sharedSource(paths, b) || sharedSource(paths, c) {
+		t.Fatal("only the two paths with matching adapter and source ID should be excluded")
+	}
+}
+
+func TestAutomaticSelectionRequiresDevicePath(t *testing.T) {
+	for _, id := range []string{"GDI:display1", "EDID:0001:1234:display1", ""} {
+		if _, found := findCandidateByIdentity([]monitorCandidate{{IdentityKey: id}}, id); found {
+			t.Errorf("automatically restored weak identity %q", id)
+		}
+	}
+	if _, found := findCandidateByIdentity([]monitorCandidate{{IdentityKey: "PATH:abc"}}, "PATH:ABC"); !found {
+		t.Fatal("device path did not match")
+	}
+}

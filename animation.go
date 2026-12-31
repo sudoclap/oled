@@ -139,25 +139,11 @@ func clampRect(r rect, width, height int32) rect {
 
 func unionRects(a, b rect) rect {
 	return rect{
-		Left:   minInt32(a.Left, b.Left),
-		Top:    minInt32(a.Top, b.Top),
-		Right:  maxInt32(a.Right, b.Right),
-		Bottom: maxInt32(a.Bottom, b.Bottom),
+		Left:   min(a.Left, b.Left),
+		Top:    min(a.Top, b.Top),
+		Right:  max(a.Right, b.Right),
+		Bottom: max(a.Bottom, b.Bottom),
 	}
-}
-
-func minInt32(a, b int32) int32 {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func maxInt32(a, b int32) int32 {
-	if a > b {
-		return a
-	}
-	return b
 }
 
 func (a *cometAnimator) spawnComet(index int) comet {
@@ -249,12 +235,4 @@ func scaledColor(c colorRGB, factor float64) colorRGB {
 
 func colorRef(c colorRGB) uintptr {
 	return uintptr(uint32(c.R) | uint32(c.G)<<8 | uint32(c.B)<<16)
-}
-
-// estimatedLitPixelsPerFrame is a conservative geometric estimate used by tests.
-// It intentionally excludes overlap, so the result is an upper-bound estimate.
-func estimatedLitPixelsPerFrame() int {
-	trailPixelsPerComet := int(math.Ceil(44 * math.Sqrt2)) // conservative diagonal one-pixel trail bound
-	headPixelsPerComet := 49                               // 7 x 7 bound for the outer 3 px head disc
-	return cometCount * (trailPixelsPerComet + headPixelsPerComet)
 }

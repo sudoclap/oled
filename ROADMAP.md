@@ -1,8 +1,16 @@
 # Roadmap
 
-## v2.0.0 — Configurable behavior
+OLED protects one selected screen in an extended desktop. Simultaneous overlays, automatic OLED detection and a system-wide screensaver are outside the current scope.
 
-- Offer a startup choice between the default **Space / Escape** wake keys and one custom wake key.
+## Next visual refinement
+
+- Fade comets before they leave the screen and distribute new paths across underused regions.
+- Evaluate staggered lifetimes and short individual rests while keeping a visible activity cue.
+
+## Configurable behavior
+
+- Offer a startup choice between the default **Escape** wake key and one custom wake key.
+- Keep Space excluded from the default wake behavior; it remains suppressed while the overlay covers the selected display.
 - Let the user press one non-modifier key (for example, Page Up) to select it.
 - Save the selection in the versioned per-user configuration file; do not write to the registry.
 - Consume the selected key only while the overlay is visible and the foreground window is attributed to the selected display.

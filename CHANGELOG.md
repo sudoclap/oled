@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.1.6
+
+- Use visible foreground window bounds when available. Only near-even splits use the pointer to attribute keyboard input.
+- Exclude mirrored display paths and recheck the selected display before activation. Require confirmation for fallback identifiers.
+- Report missing displays and paused monitoring in the tray.
+- Default exit prompts to No. Close the verified success notice after four seconds and allow tray exit if verification cannot start.
+- Expand regression tests for display boundaries, source identity and status. Keep the existing animation and two-minute timeout.
+
+## v0.1.5
+
+- Removed Space as a default wake key. Escape is now the only keyboard wake key.
+- Space is treated as ordinary input and suppressed while the selected display is covered, preventing accidental dismissal and input leakage to the obscured application.
+- Updated README, technical specification, and manual test guidance to match the behavior.
+
 ## v0.1.4
 
 - Replaced the three-point activity indicator with four ambient comets, each using a short, dim, one-pixel fading trail.

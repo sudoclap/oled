@@ -154,3 +154,11 @@ func TestEstimatedIlluminatedFootprintIsSmall(t *testing.T) {
 		t.Fatalf("estimated lit footprint is %.4f%%, want <= 0.05%%", coverage)
 	}
 }
+
+// estimatedLitPixelsPerFrame is a conservative geometric estimate used by tests.
+// It intentionally excludes overlap, so the result is an upper-bound estimate.
+func estimatedLitPixelsPerFrame() int {
+	trailPixelsPerComet := int(math.Ceil(44 * math.Sqrt2)) // conservative diagonal one-pixel trail bound
+	headPixelsPerComet := 49                               // 7 x 7 bound for the outer 3 px head disc
+	return cometCount * (trailPixelsPerComet + headPixelsPerComet)
+}

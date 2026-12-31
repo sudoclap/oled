@@ -88,7 +88,12 @@ func enumerateActiveDisplays() ([]monitorCandidate, error) {
 
 	candidates := make([]monitorCandidate, 0, len(paths))
 	seen := make(map[string]bool)
+	mirrored := false
 	for _, path := range paths {
+		if sharedSource(paths, path.SourceInfo) {
+			mirrored = true
+			continue
+		}
 		source, ok := getSourceDeviceName(path.SourceInfo)
 		if !ok {
 			continue
@@ -131,6 +136,9 @@ func enumerateActiveDisplays() ([]monitorCandidate, error) {
 		})
 	}
 
+	if len(candidates) == 0 && mirrored {
+		return nil, fmt.Errorf("OLED cannot cover mirrored displays independently. Select Extend in Windows Display settings and restart OLED")
+	}
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("Windows did not return any usable active display paths")
 	}

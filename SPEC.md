@@ -14,9 +14,9 @@
 - Correlate GDI source names with `HMONITOR` handles and physical-pixel rectangles from `EnumDisplayMonitors` and `GetMonitorInfoW`.
 - On first run, let the user identify a candidate with a temporary visual marker and explicitly select it.
 - Persist the selected monitor identity in `%LOCALAPPDATA%\OLED\config.json`.
-- Prefer the monitor device path as the identity key. If unavailable, fall back to EDID identifiers plus the GDI source name, then to the GDI name alone.
+- Prefer the monitor device path as the identity key. If unavailable, fall back to EDID identifiers plus the GDI source name, then to the GDI name alone. Require explicit selection for both fallback types after startup or a layout change.
 - If the saved identity is unavailable, ask the user to select again. Never silently fall back to the primary display or another monitor.
-- In clone/mirror mode, Windows exposes a shared logical display surface; an application cannot blank only one physical panel in that clone group.
+- Exclude paths sharing an adapter and source ID. Recheck eligibility, monitor handle and bounds before activation. If all outputs are mirrored, explain how to switch to Extend.
 
 ## Screensaver behavior
 
@@ -26,11 +26,12 @@
 - Use a muted palette whose source RGB channels do not exceed 28/255. Fade each comet in and out over its lifetime.
 - Randomize position, direction, speed, lifetime, trail length, and palette selection. Avoid the comet's previous spawn point and nearby active comets where possible.
 - Respawn a comet when its lifetime expires or its head leaves the display bounds.
-- Run the animation at approximately 15 FPS only while the overlay is visible.
+- Run the animation at approximately 15 FPS when showing the overlay. Keep it until suppressed keys have been released after dismissal.
 - Coordinates and trail lengths are derived from the selected display's pixel dimensions. No fixed aspect-ratio layout is used.
 - Activate after 120 seconds without input attributed to the selected display.
 - Mouse activity on the selected display dismisses the overlay.
-- Space or Escape dismisses the overlay when the foreground window is attributed to the selected display. The matching key-down, repeats, and key-up are consumed.
+- Escape dismisses the overlay when the foreground window is attributed to the selected display. Its key-down, repeats, and key-up are consumed.
+- Space does not dismiss the overlay. It is treated as ordinary input and consumed while the selected display is covered, preventing accidental activation or text entry in the obscured application.
 - While the overlay is visible, ordinary keys directed to an application on the selected display are consumed so they cannot reach the obscured application. Common navigation combinations (Alt+Tab, Alt+Esc, Ctrl+Esc, and Windows-key shortcuts) are passed through.
 - Keyboard input directed to a window on another display is passed through.
 - Activity on other displays must not reset the selected display's idle timer or dismiss the overlay.
@@ -40,8 +41,8 @@
 - Register generic mouse and keyboard Raw Input with `RIDEV_INPUTSINK`.
 - Attribute mouse input using the current cursor position relative to the selected monitor rectangle.
 - Sample cursor position once per second as a low-cost fallback for pointing devices that do not emit conventional Raw Input mouse packets.
-- Attribute keyboard activity to the monitor containing the foreground window. If a window spans displays, use cursor position as a best-effort tie-breaker. Windows does not associate a physical keyboard with a specific monitor.
-- Install a temporary `WH_KEYBOARD_LL` hook only while the overlay is visible. Keep its callback short and allocation-free. Do not query `GetAsyncKeyState` from the low-level hook callback.
+- Attribute keyboard activity to the monitor containing the foreground window. Use DWM extended frame bounds with GetWindowRect as fallback. Ignore minimized windows. Attribute at least 55% overlap to the selected display and at most 45% elsewhere. Use the pointer between these thresholds. Windows does not associate a physical keyboard with a specific monitor.
+- Install a temporary `WH_KEYBOARD_LL` hook when showing the overlay. Keep it until suppressed keys have been released after dismissal. Keep its callback short and allocation-free. Do not query `GetAsyncKeyState` from the low-level hook callback.
 - Track suppressed key-down events and consume their matching repeats and key-up events so no unmatched key events leak to the foreground application.
 
 ## Rendering and resource use
@@ -72,12 +73,12 @@
 
 - Enforce one controller instance with a named Windows mutex.
 - After display selection, show a startup confirmation with the selected monitor and two-minute idle timeout.
-- Add a Windows notification-area icon. Its tooltip reflects `Monitoring` or `Screensaver active`.
+- Add a Windows notification-area icon. Its tooltip reflects `Monitoring`, `Screensaver active`, `Waiting for display` or `Monitoring paused`.
 - Right-clicking the tray icon opens a menu with current status, `Show status`, and `Exit OLED`; double-clicking opens the status message.
 - Register for the `TaskbarCreated` message and restore the tray icon if Explorer restarts.
 - No autostart entry is created. The controller runs only after the user launches the executable.
-- Starting a second instance asks whether to close the existing instance. If accepted, wait on its Windows process handle and show success only after that process is signaled as terminated.
+- Both exit prompts default to No. Starting a second instance asks whether to close the existing instance. If accepted, wait on its Windows process handle and show success only after that process is signaled as terminated.
 - The tray `Exit OLED` action asks for confirmation, starts a short-lived confirmation helper, and waits until the helper has opened a synchronization handle to the controller before requesting shutdown. The helper displays success only after the controller process exits.
-- The final confirmation helper is temporary and exits when the user closes its confirmation dialog. After that dialog is closed, no OLED process remains. If shutdown cannot be verified within 20 seconds, show an error and do not claim success.
+- The requester closes its success dialog after four seconds or on OK. If the timer cannot start, click OK to close it. If the tray helper cannot start, warn the user and shut down the controller after the warning is dismissed. If shutdown cannot be verified within 20 seconds, show an error and do not claim success.
 - Shutdown removes the tray icon, stops controller/animation/identification timers, unregisters Raw Input, removes the temporary keyboard hook, hides and destroys overlay/selector/identification/controller windows, and releases GDI brushes.
-- The only persistent application file is `%LOCALAPPDATA%\OLED\config.json`. A temporary `.config-*.tmp` file may exist during an atomic update and is removed on normal completion; a forced process termination during a write may leave such a temporary file.
+- The only persistent application file is `%LOCALAPPDATA%\OLED\config.json` (user configuration directory fallback if LOCALAPPDATA is unavailable). A temporary `.config-*.tmp` file may exist during an update and is removed on normal completion; a forced process termination during a write may leave such a temporary file.

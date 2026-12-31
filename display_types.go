@@ -100,3 +100,32 @@ func monitorIdentityKey(devicePath, gdiName string, vendor, product uint16) stri
 	}
 	return "GDI:" + strings.ToLower(gdiName)
 }
+
+// A cloned source drives multiple physical panels from one desktop surface.
+// Count paths before resolving names so missing metadata cannot hide a clone.
+func sharedSource(paths []displayConfigPathInfo, source displayConfigPathSourceInfo) bool {
+	found := false
+	for _, path := range paths {
+		s := path.SourceInfo
+		if s.AdapterID == source.AdapterID && s.ID == source.ID {
+			if found {
+				return true
+			}
+			found = true
+		}
+	}
+	return false
+}
+
+func findCandidateByIdentity(candidates []monitorCandidate, identity string) (monitorCandidate, bool) {
+	// GDI names and model codes can be reused after a topology change.
+	if !strings.HasPrefix(identity, "PATH:") {
+		return monitorCandidate{}, false
+	}
+	for _, candidate := range candidates {
+		if strings.EqualFold(candidate.IdentityKey, identity) {
+			return candidate, true
+		}
+	}
+	return monitorCandidate{}, false
+}
