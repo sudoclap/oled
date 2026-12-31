@@ -1,16 +1,22 @@
 @echo off
 setlocal
-set GOOS=windows
-set GOARCH=amd64
-set CGO_ENABLED=0
+cd /d "%~dp0"
+set "GOOS=windows"
+set "GOARCH=amd64"
+set "CGO_ENABLED=0"
+set "GOTOOLCHAIN=local"
+set "EXE=OLED-m1-idler.exe"
+set "SUMS=SHA256SUMS-v0.1.7.txt"
 
-go test ./...
-if errorlevel 1 exit /b %errorlevel%
-
-go vet ./...
-if errorlevel 1 exit /b %errorlevel%
-
-go build -trimpath -buildvcs=false -ldflags "-s -w -H=windowsgui" -o OLED-m1-idler.exe .
-if errorlevel 1 exit /b %errorlevel%
-
-echo Built OLED-m1-idler.exe
+go version || exit /b 1
+go test -count=1 ./... || exit /b 1
+go vet ./... || exit /b 1
+if /i "%~1"=="release" (
+    govulncheck ./... || exit /b 1
+)
+go build -trimpath -buildvcs=false -ldflags "-s -w -H=windowsgui" -o "%EXE%" . || exit /b 1
+if /i "%~1"=="release" (
+    govulncheck -mode=binary "%EXE%" || exit /b 1
+)
+powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $env:EXE).Hash.ToLowerInvariant(); Set-Content -LiteralPath $env:SUMS -Encoding ASCII -Value ($hash+'  '+$env:EXE)" || exit /b 1
+echo Built %EXE% and %SUMS%

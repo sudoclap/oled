@@ -11,6 +11,7 @@ import (
 
 func pauseMonitoring(message string, err error) {
 	state.monitoringPaused = true
+	stopMonitoring()
 	updateTrayStatus()
 	showError(message+" Restart OLED to retry.", err)
 }
@@ -26,7 +27,7 @@ func showOverlay() {
 	}
 	if state.overlay == 0 {
 		overlayTitle, _ := syscall.UTF16PtrFromString(appName)
-		hwnd, _, _ := procCreateWindowExW.Call(
+		hwnd, _, createErr := procCreateWindowExW.Call(
 			wsExTopmost|wsExToolWindow|wsExNoActivate,
 			uintptr(unsafe.Pointer(classNamePtr)),
 			uintptr(unsafe.Pointer(overlayTitle)),
@@ -36,7 +37,7 @@ func showOverlay() {
 		)
 		runtime.KeepAlive(overlayTitle)
 		if hwnd == 0 {
-			pauseMonitoring("Could not create the OLED screensaver window.", syscall.GetLastError())
+			pauseMonitoring("Could not create the OLED screensaver window.", createErr)
 			return
 		}
 		state.overlay = hwnd

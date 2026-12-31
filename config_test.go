@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -87,5 +88,54 @@ func TestSaveConfigReplacesExistingFileAndLeavesNoTemporaryFile(t *testing.T) {
 	}
 	if len(matches) != 0 {
 		t.Fatalf("temporary config files were left behind: %v", matches)
+	}
+}
+
+func TestConfigLimits(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LOCALAPPDATA", root)
+	path, _ := configFilePath()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	valid := []byte(`{"version":1,"monitor_identity":"PATH:abcd"}`)
+	boundary := append(valid, bytes.Repeat([]byte(" "), maxConfigBytes-len(valid))...)
+	if err := os.WriteFile(path, boundary, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadAppConfig(); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{
+		"oversized":         append(boundary, ' '),
+		"unknown field":     []byte(`{"monitor_identity":"PATH:a","extra":1}`),
+		"trailing object":   append(valid, '{', '}'),
+		"bad version":       []byte(`{"version":-1,"monitor_identity":"PATH:a"}`),
+		"missing identity":  []byte(`{}`),
+		"invalid prefix":    []byte(`{"monitor_identity":"OTHER:a"}`),
+		"control character": []byte(`{"monitor_identity":"PATH:a\u0000b"}`),
+		"malformed":         []byte(`{"version":`),
+		"invalid utf8":      append(valid, 255),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(path, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := loadAppConfig(); err == nil {
+				t.Fatal("accepted invalid file")
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(after, data) {
+				t.Fatal("invalid file changed")
+			}
+		})
+	}
+}
+
+func TestIdentityCompatibility(t *testing.T) {
+	for _, id := range []string{`PATH:\\?\display#monitor`, `GDI:\\.\display1`, `EDID:ABCD:1234:\\.\display2`} {
+		if err := validateIdentity(id); err != nil {
+			t.Error(err)
+		}
 	}
 }

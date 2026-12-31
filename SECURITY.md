@@ -1,0 +1,23 @@
+# A few safety notes
+
+Download OLED from [GitHub Releases](https://github.com/sudoclap/oled/releases). It runs as a regular user. You never need to disable Defender or run it as administrator.
+
+## Check the download
+
+In Git Bash, open the extracted folder and run
+
+```bash
+sha256sum -c SHA256SUMS-v0.1.7.txt
+```
+
+Compare the EXE digest with the one published separately by the maintainer, when available. A checksum inside the ZIP only checks consistency. The binary is unsigned.
+
+## Input and privacy
+
+Windows sends background mouse and keyboard events so OLED can tell which display is idle. The app clears its input buffer after each event. A temporary keyboard hook blocks ordinary typing aimed at a covered window. Key state is kept until release or cleanup. Window focus and pointer position are estimates, especially for windows spanning displays.
+
+The overlay provides no access control. Lock Windows when leaving your desk. OLED stores only the display identity and config version. An exit helper briefly runs the same EXE to verify that monitoring has stopped.
+
+## Reporting a problem
+
+Use private vulnerability reporting on GitHub if enabled. Otherwise open an issue asking for a private contact. Leave sensitive details, configuration files and personal data out of public posts.

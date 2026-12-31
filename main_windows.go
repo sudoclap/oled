@@ -144,6 +144,9 @@ type paintStruct struct {
 }
 
 type appState struct {
+	session            sessionState
+	sessionRegistered  bool
+	exiting            bool
 	controller         uintptr
 	overlay            uintptr
 	ready              bool
@@ -187,9 +190,8 @@ var windowProcCallback uintptr
 var keyboardHookCallback uintptr
 
 var (
-	user32   = syscall.NewLazyDLL("user32.dll")
-	kernel32 = syscall.NewLazyDLL("kernel32.dll")
-	gdi32    = syscall.NewLazyDLL("gdi32.dll")
+	user32 = systemDLL("user32.dll")
+	gdi32  = systemDLL("gdi32.dll")
 
 	procSetThreadDpiAwarenessContext = user32.NewProc("SetThreadDpiAwarenessContext")
 	procFindWindowW                  = user32.NewProc("FindWindowW")
@@ -248,7 +250,11 @@ var (
 )
 
 func main() {
-	if len(os.Args) == 3 && os.Args[1] == "--confirm-exit" {
+	if len(os.Args) > 1 {
+		if len(os.Args) != 3 || os.Args[1] != "--confirm-exit" {
+			showError("Start OLED without command-line arguments.", nil)
+			return
+		}
 		pid, err := strconv.ParseUint(os.Args[2], 10, 32)
 		if err != nil || pid == 0 {
 			showError("The exit confirmation helper received an invalid process ID.", err)
@@ -374,17 +380,13 @@ func main() {
 	}
 	state.controller = controller
 
-	if !registerRawInput() {
-		showError("Could not register background mouse and keyboard input. OLED did not start.", syscall.GetLastError())
+	// NOTIFY_FOR_THIS_SESSION restricts notifications to our own session.
+	if ok, _, err := registerSession.Call(controller, 0); ok == 0 {
+		showError("Could not watch session changes. OLED did not start.", err)
 		cleanup()
 		return
 	}
-
-	if timer, _, callErr := procSetTimer.Call(controller, timerController, uintptr(checkIntervalMs), 0); timer == 0 {
-		showError("Could not start the inactivity timer.", callErr)
-		cleanup()
-		return
-	}
+	state.sessionRegistered = true
 
 	candidates, err := enumerateActiveDisplays()
 	if err != nil {
@@ -438,6 +440,14 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		return 0
 	}
 	switch message {
+	case wmSessionChange, wmPowerBroadcast:
+		if hwnd == state.controller {
+			handleSessionEvent(message, wParam)
+			if message == wmPowerBroadcast {
+				return 1
+			}
+			return 0
+		}
 	case wmTimer:
 		if hwnd == state.controller && wParam == timerController {
 			checkTargetInactivity()
@@ -501,7 +511,7 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 			return 0
 		}
 	case wmDisplayChange:
-		if hwnd == state.controller {
+		if hwnd == state.controller && !state.session.paused() && !state.exiting {
 			handleDisplayChange()
 			return 0
 		}
@@ -533,10 +543,7 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 			return 0
 		}
 		if hwnd == state.controller {
-			procKillTimer.Call(hwnd, timerController)
-			procKillTimer.Call(hwnd, timerTrayRestore)
-			hideOverlay()
-			procDestroyWindow.Call(hwnd)
+			requestQuit()
 			return 0
 		}
 	case wmDestroy:
@@ -564,9 +571,8 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 }
 
 func requestQuit() {
-	hideOverlay()
+	beginExit()
 	if state.controller != 0 {
-		procKillTimer.Call(state.controller, timerController)
 		procDestroyWindow.Call(state.controller)
 	}
 }
@@ -583,11 +589,12 @@ func setTarget(candidate monitorCandidate) {
 	state.targetRect = candidate.Rect
 	state.lastTargetInputMs = tickNow()
 	primeCursorBaseline()
+	startMonitoring()
 	updateTrayStatus()
 }
 
 func checkTargetInactivity() {
-	if state.targetMonitor == 0 {
+	if state.session.paused() || state.exiting || state.targetMonitor == 0 {
 		return
 	}
 	trackCursorMovement()
@@ -616,7 +623,7 @@ func checkTargetInactivity() {
 func handleDisplayChange() {
 	state.targetMonitor = 0
 	state.targetRect = rect{}
-	hideOverlay()
+	stopMonitoring()
 	updateTrayStatus()
 	if state.identifyWindow != 0 {
 		procDestroyWindow.Call(state.identifyWindow)
@@ -645,6 +652,7 @@ func handleDisplayChange() {
 }
 
 func cleanup() {
+	beginExit()
 	removeTrayIcon()
 	if state.controller != 0 {
 		procKillTimer.Call(state.controller, timerController)
@@ -656,9 +664,6 @@ func cleanup() {
 	if state.identifyWindow != 0 {
 		procKillTimer.Call(state.identifyWindow, timerIdentify)
 	}
-	hideOverlay()
-	removeKeyboardHook()
-	unregisterRawInput()
 	for _, hwnd := range []uintptr{state.identifyWindow, state.picker, state.overlay, state.controller} {
 		if hwnd != 0 {
 			procDestroyWindow.Call(hwnd)

@@ -1,13 +1,28 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const currentConfigVersion = 1
+const maxConfigBytes = 16 * 1024
+
+func validateIdentity(id string) error {
+	kind, value, ok := strings.Cut(id, ":")
+	if !ok || (kind != "PATH" && kind != "EDID" && kind != "GDI") ||
+		strings.TrimSpace(value) == "" || len(value) > 512 || !utf8.ValidString(id) || strings.IndexFunc(id, unicode.IsControl) >= 0 {
+		return fmt.Errorf("invalid monitor identity")
+	}
+	return nil
+}
 
 type appConfig struct {
 	Version         int    `json:"version"`
@@ -31,7 +46,7 @@ func loadAppConfig() (appConfig, error) {
 	if err != nil {
 		return appConfig{}, err
 	}
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
 	if os.IsNotExist(err) {
 		return appConfig{Version: currentConfigVersion}, nil
 	}
@@ -39,9 +54,28 @@ func loadAppConfig() (appConfig, error) {
 		return appConfig{}, fmt.Errorf("read configuration: %w", err)
 	}
 
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxConfigBytes+1))
+	if err != nil {
+		return appConfig{}, fmt.Errorf("read configuration: %w", err)
+	}
+	if len(data) > maxConfigBytes || !utf8.Valid(data) {
+		return appConfig{}, fmt.Errorf("expected UTF-8 configuration up to 16 KiB")
+	}
 	var cfg appConfig
-	if err := json.Unmarshal(data, &cfg); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&cfg); err != nil {
 		return appConfig{}, fmt.Errorf("parse configuration: %w", err)
+	}
+	if decoder.Decode(&struct{}{}) != io.EOF {
+		return appConfig{}, fmt.Errorf("unexpected data after configuration")
+	}
+	if err := validateIdentity(cfg.MonitorIdentity); err != nil {
+		return appConfig{}, err
+	}
+	if cfg.Version < 0 {
+		return appConfig{}, fmt.Errorf("invalid configuration version")
 	}
 	if cfg.Version > currentConfigVersion {
 		return appConfig{}, fmt.Errorf("configuration version %d is newer than this OLED build supports", cfg.Version)
@@ -56,6 +90,9 @@ func loadAppConfig() (appConfig, error) {
 // saveAppConfig replaces the configuration through a temporary file in the same
 // directory, so an interrupted write does not leave a partially written JSON file.
 func saveAppConfig(cfg appConfig) error {
+	if err := validateIdentity(cfg.MonitorIdentity); err != nil {
+		return err
+	}
 	path, err := configFilePath()
 	if err != nil {
 		return err

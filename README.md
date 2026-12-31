@@ -8,44 +8,37 @@
 
 # OLED
 
-Protect one OLED display while you work on another.
+*Still working? Your OLED doesn't have to.*
 
-**v0.1.6** · Windows 11 x64 · Portable · MIT
+A lightweight screensaver for multi-monitor setups. Keep working on your other displays while four dim comets drift across your OLED.
 
-## Quick start
+[Download for Windows 11 x64](https://github.com/sudoclap/oled/releases) · v0.1.7 · [MIT](LICENSE)
 
-1. Run `OLED-m1-idler.exe`. On first launch, click **Identify**, then **Use display** on the matching row.
-2. Close the startup notice. The tray icon shows **Monitoring**.
-3. After two minutes of inactivity on the selected display, four dim comets move across a black background. You can keep working on your other display.
+## Give your OLED a break
 
-Move the mouse onto the protected screen to uncover it. **Esc** also works when the foreground window belongs to that screen. **Space** never wakes the screen. Monitoring resumes after you dismiss the screensaver.
+1. Extract the ZIP and run `OLED-m1-idler.exe`.
+2. On the first run, click **Identify**, then **Use display**. OLED remembers your choice.
+3. Close the welcome message. After **two minutes** without activity on that display, the comets appear.
 
-## Stop OLED
+Move the mouse onto the OLED to bring it back, or press **Esc** if the active window is there. **Space** leaves the comets alone.
 
-Right-click the tray icon and choose **Exit OLED**, or run the EXE again. Choose **Yes** to stop monitoring. **No** is the default.
+## Where did it go?
 
-A temporary process waits for Windows to confirm that the monitor process has exited. Its success notice closes after four seconds or when you click **OK**. If verification fails, OLED reports the problem. After a tray helper startup failure, dismiss the warning to finish exiting.
+Double-click the tray icon for status. To stop monitoring, right-click it and choose **Exit OLED**, or run the EXE again and select **Yes**. The confirmation closes after four seconds.
 
-Double-click the tray icon to check the status. **Waiting for display** means you need to reconnect or select a display. For **Monitoring paused**, check the error and restart OLED.
+OLED pauses when you lock Windows or put the PC to sleep. It checks the display again when you return. Use **Win + L** to lock your PC. The comets are terrible security guards.
 
-## Display and keyboard behavior
+## Small print
 
-Use an extended desktop. OLED covers one display at a time and skips mirrored outputs. If Windows cannot supply a stable device path, OLED asks you to confirm the display again on the next launch or layout change.
+- OLED covers one selected display at a time on an extended desktop. Mirrored screens are excluded.
+- OLED handles mouse and keyboard events in memory. It blocks ordinary keys aimed at the covered window. No keystroke logs, telemetry, network calls or autostart.
+- Your display choice lives in `%LOCALAPPDATA%\OLED\config.json`. To pick again, exit OLED and rename the file.
+- Leave panel care enabled. For longer breaks, use standby.
 
-Keyboard activity follows the foreground window. For a near-even split between displays, the pointer breaks the tie. While the selected screen is covered, OLED blocks ordinary keys directed there, including Space. The temporary keyboard hook stays until blocked keys are released. Common Windows navigation shortcuts remain available. OLED is a screensaver, not a security lock.
+## Build it yourself
 
-Keep the monitor’s built-in panel care enabled. Use standby for longer breaks. A screensaver cannot guarantee protection against burn-in.
+Run `build-windows.cmd` with Go 1.27 or later on Windows x64. The app uses only Go’s standard library and Windows APIs.
 
-## Local data
+The EXE is unsigned. SmartScreen may show a warning. See [verification and privacy](SECURITY.md) for details.
 
-OLED uses Windows input events in memory. It does not log keystrokes, contact a server, collect telemetry or enable autostart. It saves only the configuration version and display identity in `%LOCALAPPDATA%\OLED\config.json`, using a temporary file during updates. If LOCALAPPDATA is unavailable, it uses the user configuration directory.
-
-To choose a different display, exit OLED and rename the configuration file before starting again.
-
-## Build and verify
-
-Run `build-windows.cmd` with Go 1.22 or later on Windows x64. The script runs tests and vet before building the EXE. Only the Go standard library and Windows system APIs are required.
-
-The EXE is unsigned and may trigger SmartScreen. From the extracted release directory, run `sha256sum -c SHA256SUMS-v0.1.6.txt` in Git Bash. A matching checksum verifies file consistency, not publisher identity.
-
-[Specification](SPEC.md) · [Windows tests](TESTING.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [License](LICENSE)
+[Tests](TESTING.md) · [How it works](SPEC.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)

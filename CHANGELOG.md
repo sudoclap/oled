@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.7
+
+- Pause on lock, session disconnect and sleep. Recheck the display and restart the idle period on return.
+- Clear raw event data after handling and release input registrations during pauses and shutdown.
+- Read Windows libraries from the system directory. Validate saved display choices and cap configuration reads at 16 KiB.
+- Update the Go toolchain, generate SHA-256 checksums and add release-time vulnerability checks.
+- Keep the existing two-minute timeout, wake controls and four comets.
+
 ## v0.1.6
 
 - Use visible foreground window bounds when available. Only near-even splits use the pointer to attribute keyboard input.

@@ -22,13 +22,15 @@ Run this checklist on a Windows 11 PC with at least two displays. Automated Go t
 
 ## Multi-monitor input behavior
 
-- [ ] Move the mouse and type on the other display; confirm that the OLED overlay remains visible.
+- [ ] On a three- or four-display desktop, select a non-primary OLED. Work on each remaining display during the idle period and after activation. Confirm only the selected display is covered.
+
+- [ ] Move the mouse and type on each other display in turn. Confirm that the OLED overlay remains visible.
 - [ ] Type ordinary letters while a window on the selected display has focus; confirm that the hidden application receives no letters.
 - [ ] Press Space while a window on the selected display has focus; confirm that the overlay remains visible and Space is not sent to the obscured application.
 - [ ] Press Escape while a window on the selected display has focus; confirm that the overlay closes and Escape is not sent to the application.
 - [ ] Move or click the mouse on the selected display; confirm that the overlay closes.
 - [ ] Test Alt+Tab, Alt+Esc, Ctrl+Esc, and Windows-key shortcuts while the overlay is visible.
-- [ ] Test a foreground window that spans both displays, with the pointer on each side of the monitor boundary.
+- [ ] Test a foreground window that spans the selected display and a neighboring display, with the pointer on each side of the monitor boundary.
 
 ## Tray and lifecycle
 
@@ -51,11 +53,32 @@ Record Windows build, monitor models, display topology, and any failures with th
 
 ## v0.1.6 regression checks
 
-- [ ] Maximize a window on each monitor in turn. With the pointer on the other monitor, verify that keyboard routing follows the window. Repeat with mixed DPI and negative display coordinates.
+- [ ] Maximize a window on each monitor in turn. With the pointer on a different monitor, verify that keyboard routing follows the window. Repeat with mixed DPI and negative display coordinates.
 - [ ] Split a window evenly across the boundary and check pointer-based attribution. Repeat with 60% on one screen.
-- [ ] Duplicate two displays. Confirm that neither can be selected. If a third screen is extended, only that screen should remain eligible.
+- [ ] Duplicate two displays. Confirm that neither can be selected. Any independent extended displays should remain eligible.
 - [ ] Switch from Extend to Duplicate during monitoring and while covered. Verify that no mirrored overlay remains.
 - [ ] Disconnect the target. Check Waiting for display while the picker is open. Reconnect and verify status.
 - [ ] Simulate a hook installation failure. Expect Monitoring paused and no repeating errors.
 - [ ] Check No is the default in both exit dialogs. Test a blocked helper launch and verify that closing the warning stops monitoring without a success message.
-- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.6.txt` from the unpacked release directory.
+- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.7.txt` from the unpacked release directory.
+
+## v0.1.7 session and build checks
+
+- [ ] Run the tests on Windows x64. Verify system procedures resolve and that the lock test clears transient input state.
+- [ ] Lock Windows while monitoring, then while the comets are visible. Unlock and verify a fresh two-minute delay both times.
+- [ ] Lock, sleep, wake and unlock in that order. The session must remain paused until unlocked. Repeat after switching users and with an external display unplugged during sleep.
+- [ ] Confirm Escape and Space work normally on each other display before and after resume. Check that holding Space during a transition leaves no stuck keys.
+- [ ] Run repeated start, sleep, resume and exit cycles. Check CPU, private memory and GDI handles in Task Manager. Check for leftover processes after both exit paths.
+- [ ] In a test profile, confirm a valid v0.1.6 choice is reused. Oversized and malformed files should be rejected without rewriting them.
+- [ ] Observe the running application with a process network monitor, separately from the build tools. Expect no app network traffic.
+
+## Build checks
+
+Use a supported Go 1.27+ patch release. Run `build-windows.cmd` for a local build. For a release, install the separate development tool and run
+
+```bat
+go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+build-windows.cmd release
+```
+
+Put the Go bin directory on PATH. The release checks query the Go vulnerability database at build time. The scanner is never bundled. Run the checklist before publishing. Include the generated SHA-256 file and publish the EXE digest separately.

@@ -3,10 +3,7 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"runtime"
-	"syscall"
 	"unsafe"
 )
 
@@ -24,9 +21,10 @@ func registerRawInput() bool {
 }
 
 func handleRawInput(handle uintptr) {
-	if !state.rawInputReady || handle == 0 {
+	if !state.rawInputReady || handle == 0 || state.session.paused() || state.exiting {
 		return
 	}
+	defer clear(state.rawBuffer[:])
 	headerSize := uint32(unsafe.Sizeof(rawInputHeader{}))
 	bufferSize := uint32(len(state.rawBuffer))
 	read, _, _ := procGetRawInputData.Call(
@@ -115,7 +113,7 @@ func handleTargetKeyboardActivity() {
 }
 
 func lowLevelKeyboardProc(code int32, wParam uintptr, keyboard *lowLevelKeyboardData) uintptr {
-	if code < 0 || keyboard == nil {
+	if state.exiting || state.session.paused() || code < 0 || keyboard == nil {
 		return callNextKeyboardHook(code, wParam, uintptr(unsafe.Pointer(keyboard)))
 	}
 
@@ -204,9 +202,7 @@ func installKeyboardHook() bool {
 	}
 	hook, _, callErr := procSetWindowsHookExW.Call(whKeyboardLL, keyboardHookCallback, state.instance, 0)
 	if hook == 0 {
-		state.monitoringPaused = true
-		updateTrayStatus()
-		showError("Could not protect keyboard input. Monitoring is paused. Restart OLED to retry.", callErr)
+		pauseMonitoring("Could not protect keyboard input.", callErr)
 		return false
 	}
 	state.keyboardHook = hook
@@ -226,7 +222,7 @@ func removeKeyboardHook() {
 }
 
 var (
-	procDwmGetWindowAttribute = syscall.NewLazyDLL(filepath.Join(os.Getenv("SystemRoot"), "System32", "dwmapi.dll")).NewProc("DwmGetWindowAttribute")
+	procDwmGetWindowAttribute = systemDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")
 	procIsIconic              = user32.NewProc("IsIconic")
 )
 

@@ -3,7 +3,7 @@
 ## Target
 
 - Windows 11 x64.
-- Go 1.22 or later; standard library only.
+- Go 1.27 or later; standard library only.
 - Executable: `OLED-m1-idler.exe`.
 - No installer, autostart configuration, network access, telemetry, services, registry writes, or third-party modules.
 
@@ -45,6 +45,14 @@
 - Install a temporary `WH_KEYBOARD_LL` hook when showing the overlay. Keep it until suppressed keys have been released after dismissal. Keep its callback short and allocation-free. Do not query `GetAsyncKeyState` from the low-level hook callback.
 - Track suppressed key-down events and consume their matching repeats and key-up events so no unmatched key events leak to the foreground application.
 
+## Session lifecycle
+
+- Register for the current Windows session only. If registration fails, show an error and exit.
+- Track lock, disconnection and suspend separately. On the first pause, stop the idle and animation timers, dismiss the overlay, release the hook and unregister Raw Input. Clear the raw event buffer after every event and during cleanup.
+- Resume only after all pause reasons clear. Refresh the display list and reset the idle period. Ask again if the stored device path cannot be matched.
+- Use kernel32 to resolve the Windows system directory and load the remaining app DLLs by absolute path.
+- The application handles session and suspend notifications. It does not control monitor power or lock the desktop.
+
 ## Rendering and resource use
 
 - Native Win32/GDI rendering; no external graphics engine or asset files.
@@ -64,7 +72,7 @@
 ## Configuration and local data
 
 - Store the versioned configuration at `%LOCALAPPDATA%\OLED\config.json`.
-- The current schema stores the configuration version and selected monitor identity only.
+- Limit input to 16 KiB of UTF-8 JSON. Accept schema 1 and legacy version 0 or missing version. Reject unknown fields, trailing values and invalid display identifiers. The current schema stores the configuration version and selected monitor identity only.
 - Write updates to a temporary file in the same directory, flush and close it, then rename it over the previous file.
 - Do not store input history, logs, cache, or telemetry.
 - If a configuration file is malformed or newer than the application supports, show an error and do not overwrite it automatically.

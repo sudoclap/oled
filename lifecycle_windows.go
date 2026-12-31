@@ -69,7 +69,7 @@ type notifyIconDataW struct {
 }
 
 var (
-	shell32 = syscall.NewLazyDLL("shell32.dll")
+	shell32 = systemDLL("shell32.dll")
 
 	procShellNotifyIconW         = shell32.NewProc("Shell_NotifyIconW")
 	procLoadIconW                = user32.NewProc("LoadIconW")
@@ -103,7 +103,7 @@ func acquireSingleInstanceMutex() (bool, error) {
 	}
 	state.instanceMutex = handle
 
-	if syscall.GetLastError() != syscall.Errno(errorAlreadyExists) {
+	if callErr != syscall.Errno(errorAlreadyExists) {
 		state.instanceMutexOwned = true
 		return true, nil
 	}
@@ -168,6 +168,9 @@ func activateMonitoringUX() {
 	}
 	state.ready = true
 	updateTrayStatus()
+	if state.monitoringPaused || state.session.paused() {
+		return
+	}
 
 	message := fmt.Sprintf(
 		"OLED is running.\n\nDisplay: %s\nIdle timeout: 2 minutes\n\nThe ambient screensaver starts after two minutes without input on the selected display. Activity on other displays does not wake it.\n\nOLED remains available from the system tray. Right-click the OLED icon to view its status or choose Exit OLED.",
@@ -219,7 +222,7 @@ func setNotifyTooltip(data *notifyIconDataW, text string) {
 }
 
 func currentStatus() string {
-	return monitoringStatus(state.targetMonitor != 0, state.monitoringPaused, state.overlayOn)
+	return monitoringStatus(state.targetMonitor != 0, state.monitoringPaused || state.session.paused(), state.overlayOn)
 }
 
 func updateTrayStatus() {
@@ -313,8 +316,7 @@ func requestExitFromTray() {
 	if result != idYes {
 		return
 	}
-	hideOverlay()
-	procKillTimer.Call(state.controller, timerController)
+	beginExit()
 	if err := startExitConfirmationHelper(); err != nil {
 		showError("OLED will close after this message. The exit could not be independently verified.", err)
 	}

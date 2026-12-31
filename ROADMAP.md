@@ -2,7 +2,16 @@
 
 OLED protects one selected screen in an extended desktop. Simultaneous overlays, automatic OLED detection and a system-wide screensaver are outside the current scope.
 
-## Next visual refinement
+## v0.1.8 — Everyday controls
+
+- Add Change display, Start screensaver now and Pause or resume to the tray.
+- Keep manual pause independent of session lock, disconnect and sleep.
+- Add file version information.
+
+## v0.1.9 — Ambient Comets
+
+- Feedback from a 34-inch ultrawide OLED running v0.1.6 was that the comets were barely visible. Prioritize larger heads, longer tapered tails and graceful motion before raising brightness.
+- Test at normal viewing distance on 3440 × 1440 and 16:9. Keep unused pixels black. Compare illuminated area and CPU use with v0.1.7.
 
 - Fade comets before they leave the screen and distribute new paths across underused regions.
 - Evaluate staggered lifetimes and short individual rests while keeping a visible activity cue.
@@ -21,7 +30,6 @@ OLED protects one selected screen in an extended desktop. Simultaneous overlays,
 ## Later improvements
 
 - Optional animation intensity setting with a conservative default.
-- Manual monitor re-selection from the tray menu.
 - Automated Windows 11 integration tests for mixed-DPI layouts, monitor reconnection, clone mode, Explorer restart, and windows spanning displays.
 - Automated release builds and SHA-256 checksums; consider Authenticode signing if distribution expands.
 
