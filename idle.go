@@ -29,7 +29,10 @@ func (i *idleTracker) input(now uint64, onTarget bool) {
 
 // Only automatic starts consult this policy. A blocked start keeps checking
 // even when input resumes, so leaving fullscreen always gets a fresh delay.
-func (i *idleTracker) shouldStart(now uint64, fullscreen func() bool) bool {
+func (i *idleTracker) shouldStart(now uint64, p preferences, fullscreen func() bool) bool {
+	if p.Timeout == "manual" {
+		return false
+	}
 	if i.fullscreen {
 		if now >= i.nextCheck {
 			if !fullscreen() {
@@ -41,10 +44,10 @@ func (i *idleTracker) shouldStart(now uint64, fullscreen func() bool) bool {
 		return false
 	}
 	idle := now - i.target
-	if idle < workIdleMs || (idle < quietIdleMs && now-i.anyInput > recentInputMs) {
+	if !p.due(idle, now-i.anyInput) {
 		return false
 	}
-	if fullscreen() {
+	if p.RespectFullscreen && fullscreen() {
 		i.fullscreen = true
 		i.nextCheck = now + fullscreenCheckMs
 		return false

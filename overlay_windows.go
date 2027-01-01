@@ -36,7 +36,7 @@ func showOverlay() {
 		)
 		runtime.KeepAlive(overlayTitle)
 		if hwnd == 0 {
-			pauseMonitoring("Could not create the OLED screensaver window.", createErr)
+			pauseMonitoring("Could not create the OLED Comet screensaver window.", createErr)
 			return
 		}
 		state.overlay = hwnd
@@ -54,17 +54,24 @@ func showOverlay() {
 	if ok == 0 {
 		removeKeyboardHook()
 		state.previousCursor = 0
-		pauseMonitoring("Could not place the OLED overlay on the selected display.", callErr)
+		pauseMonitoring("Could not place the OLED Comet overlay on the selected display.", callErr)
 		return
 	}
 
-	state.animation = newCometAnimator(width, height)
+	if state.config.Animation != "blackout" {
+		state.animation = newCometAnimator(width, height)
+	}
 	state.overlayOn = true
 	procShowWindow.Call(state.overlay, swShowNoActivate)
-	if timer, _, timerErr := procSetTimer.Call(state.overlay, timerAnimation, uintptr(animationIntervalMs), 0); timer == 0 {
-		hideOverlay()
-		pauseMonitoring("Could not start the OLED ambient animation timer.", timerErr)
-		return
+	if cursorOnDisplay(state.target.Rect) {
+		procSetCursor.Call(0)
+	}
+	if state.animation != nil {
+		if timer, _, timerErr := procSetTimer.Call(state.overlay, timerAnimation, uintptr(animationIntervalMs), 0); timer == 0 {
+			hideOverlay()
+			pauseMonitoring("Could not start the OLED Comet ambient animation timer.", timerErr)
+			return
+		}
 	}
 	updateTrayStatus()
 	procInvalidateRect.Call(state.overlay, 0, 0)
@@ -115,7 +122,9 @@ func hideOverlay() {
 		procShowWindow.Call(state.overlay, swHide)
 		updateTrayStatus()
 		if state.previousCursor != 0 {
-			procSetCursor.Call(state.previousCursor)
+			if cursorOnDisplay(state.target.Rect) {
+				procSetCursor.Call(state.previousCursor)
+			}
 			state.previousCursor = 0
 		}
 	}

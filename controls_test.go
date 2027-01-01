@@ -7,10 +7,10 @@ func TestMonitoringGate(t *testing.T) {
 		c := controls{manualPause: bits&1 != 0, failed: bits&2 != 0}
 		s := sessionState{locked: bits&4 != 0, sleeping: bits&8 != 0, disconnected: bits&16 != 0}
 		picking, exiting := bits&32 != 0, bits&64 != 0
-		if c.canMonitor(s, false, picking, exiting) {
+		if c.canStart(s, false, picking, exiting) {
 			t.Fatal("allowed without a display")
 		}
-		if c.canMonitor(s, true, picking, exiting) != (bits == 0) {
+		if c.canStart(s, true, picking, exiting) != (bits&^1 == 0) || (c.canStart(s, true, picking, exiting) && c.automatic(defaults())) != (bits == 0) {
 			t.Fatalf("incorrect permission for flags %07b", bits)
 		}
 	}
@@ -21,11 +21,11 @@ func TestManualPauseSurvivesSessionCycle(t *testing.T) {
 	var s sessionState
 	s = s.next(wmSessionChange, sessionLock).next(wmPowerBroadcast, powerSuspend)
 	s = s.next(wmPowerBroadcast, powerResume).next(wmSessionChange, sessionUnlock)
-	if c.canMonitor(s, true, false, false) {
+	if !c.canStart(s, true, false, false) || c.automatic(defaults()) {
 		t.Fatal("unlock erased manual pause")
 	}
 	c.manualPause = false
-	if !c.canMonitor(s, true, false, false) {
+	if !c.canStart(s, true, false, false) || !c.automatic(defaults()) {
 		t.Fatal("resume failed")
 	}
 }

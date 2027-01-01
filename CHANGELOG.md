@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.11 — OLED Comet
+
+- Rename the executable and isolate settings from earlier private builds. Pick a display once on upgrade.
+- Add fixed timeouts, Manual only, optional fullscreen detection, timed pauses and a global toggle shortcut.
+- Add Blackout and keep the brighter pixel where comets cross.
+- Scale display markers and notices, clear hidden color in transparent icon pixels and check duplicate monitor paths before restoring a selection.
+
 ## v0.1.10 — Adaptive Idle & Fullscreen Awareness
 
 - Start after two minutes when working elsewhere or five minutes when the desktop is quiet.

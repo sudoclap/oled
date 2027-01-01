@@ -22,12 +22,12 @@ func TestAdaptiveIdle(t *testing.T) {
 			idle.reset(start)
 			idle.input(start+tt.other, false)
 			calls := 0
-			got := idle.shouldStart(start+tt.elapsed, func() bool { calls++; return false })
+			got := idle.shouldStart(start+tt.elapsed, defaults(), func() bool { calls++; return false })
 			if got != tt.want || (calls != 0) != tt.want {
 				t.Fatalf("start=%v, checks=%d", got, calls)
 			}
 			idle.input(start+tt.elapsed, true)
-			if idle.shouldStart(start+tt.elapsed+1, nil) {
+			if idle.shouldStart(start+tt.elapsed+1, defaults(), nil) {
 				t.Fatal("target activity ignored")
 			}
 		})
@@ -40,7 +40,7 @@ func TestFullscreenDelay(t *testing.T) {
 	blocked := true
 	check := func() bool { count++; return blocked }
 	for now := uint64(0); now <= 311000; now += 1000 {
-		if idle.shouldStart(now, check) {
+		if idle.shouldStart(now, defaults(), check) {
 			t.Fatal("started over fullscreen")
 		}
 	}
@@ -49,11 +49,11 @@ func TestFullscreenDelay(t *testing.T) {
 	}
 	idle.input(312000, true)
 	blocked = false
-	if idle.shouldStart(315000, check) || idle.fullscreen || idle.target != 315000 {
+	if idle.shouldStart(315000, defaults(), check) || idle.fullscreen || idle.target != 315000 {
 		t.Fatal("fullscreen exit did not reset delay")
 	}
 	idle.input(430000, false)
-	if idle.shouldStart(434999, nil) || !idle.shouldStart(435000, check) {
+	if idle.shouldStart(434999, defaults(), nil) || !idle.shouldStart(435000, defaults(), check) {
 		t.Fatal("restart delay")
 	}
 }
@@ -74,11 +74,11 @@ func TestRepeatedActivationCycles(t *testing.T) {
 		start := cycle * 600000
 		i.reset(start)
 		i.input(start+110000, false)
-		if !i.shouldStart(start+120000, func() bool { return false }) {
+		if !i.shouldStart(start+120000, defaults(), func() bool { return false }) {
 			t.Fatal("idle cycle", cycle)
 		}
 		i.reset(start + 121000)
-		if i.shouldStart(start+122000, nil) {
+		if i.shouldStart(start+122000, defaults(), nil) {
 			t.Fatal("immediate restart", cycle)
 		}
 	}

@@ -140,7 +140,7 @@ func lowLevelKeyboardProc(code int32, wParam uintptr, keyboard *lowLevelKeyboard
 	}
 
 	action := keyboardPass
-	if state.overlayOn {
+	if state.overlayOn && !state.hotkey.active.matches(vk, state.modifiers) {
 		action = decideTargetKeyboardAction(vk, keyboardContext{
 			overlay: true, targetForeground: foregroundInputTargetsDisplay(),
 			alt: state.modifiers.alt(), ctrl: state.modifiers.ctrl(), win: state.modifiers.win(),
@@ -212,7 +212,7 @@ func foregroundInputTargetsDisplay() bool {
 		return false
 	}
 
-	// A visible OLED dialog must keep its own keyboard controls.
+	// A visible OLED Comet dialog must keep its own keyboard controls.
 	if state.overlayOn {
 		var pid uint32
 		procGetWindowThreadProcessID.Call(foreground, uintptr(unsafe.Pointer(&pid)))

@@ -24,7 +24,7 @@ const (
 	exitWaitTimeoutMs    = 20_000
 	readyWaitTimeoutMs   = 5_000
 	instanceWindowWaitMs = 5_000
-	instanceMutexObject  = `Local\OLED.Controller.Singleton`
+	instanceMutexObject  = `Local\` + instanceID + ".Controller.Singleton"
 )
 
 var (
@@ -106,13 +106,13 @@ func waitForControllerWindow() uintptr {
 }
 
 func requestExitFromTray() {
-	question := "Exit OLED?\n\nThis stops display monitoring, closes the screensaver overlay, removes the tray icon, and releases the input hooks and timers. Your selected display preference will be kept."
+	question := "Exit OLED Comet?\n\nThis stops display monitoring, closes the screensaver overlay, removes the tray icon, and releases the input hooks and timers. Your selected display preference will be kept."
 	if !confirmExit(question) {
 		return
 	}
 	beginExit()
 	if err := startExitConfirmationHelper(); err != nil {
-		showError("OLED will close after this message. The exit could not be independently verified.", err)
+		showError("OLED Comet will close after this message. The exit could not be independently verified.", err)
 	}
 	requestQuit()
 }
@@ -154,14 +154,14 @@ func startExitConfirmationHelper() error {
 }
 
 func exitReadyEventName(pid uint32) string {
-	return fmt.Sprintf(`Local\OLED.ExitReady.%d`, pid)
+	return fmt.Sprintf(`Local\`+instanceID+".ExitReady.%d", pid)
 }
 
 // runExitConfirmationHelper shows success only after the controller process handle is signaled.
 func runExitConfirmationHelper(pid uint32) {
 	process, _, openErr := procOpenProcess.Call(processSynchronize, 0, uintptr(pid))
 	if process == 0 {
-		showError("Could not open the OLED controller process. Its shutdown cannot be verified, so no success confirmation will be shown.", openErr)
+		showError("Could not open the OLED Comet controller process. Its shutdown cannot be verified, so no success confirmation will be shown.", openErr)
 		return
 	}
 	defer procCloseHandle.Call(process)
@@ -170,12 +170,12 @@ func runExitConfirmationHelper(pid uint32) {
 	event, _, eventErr := procOpenEventW.Call(eventModifyState, 0, uintptr(unsafe.Pointer(eventName)))
 	runtime.KeepAlive(eventName)
 	if event == 0 {
-		showError("Could not connect to the OLED exit confirmation event. The shutdown request was not confirmed.", eventErr)
+		showError("Could not connect to the OLED Comet exit confirmation event. The shutdown request was not confirmed.", eventErr)
 		return
 	}
 	if signaled, _, signalErr := procSetEvent.Call(event); signaled == 0 {
 		procCloseHandle.Call(event)
-		showError("Could not signal the OLED exit controller. The shutdown request was not confirmed.", signalErr)
+		showError("Could not signal the OLED Comet exit controller. The shutdown request was not confirmed.", signalErr)
 		return
 	}
 	procCloseHandle.Call(event)
@@ -185,28 +185,28 @@ func runExitConfirmationHelper(pid uint32) {
 
 // handleExistingInstance is used by a second launch. It waits for the first process to exit.
 func handleExistingInstance(hwnd uintptr) {
-	question := "OLED is already running.\n\nDo you want to exit the running instance?\n\nChoose No to leave OLED running."
+	question := "OLED Comet is already running.\n\nDo you want to exit the running instance?\n\nChoose No to leave OLED Comet running."
 	if !confirmExit(question) {
-		showInfo("OLED is still running. No changes were made.")
+		showInfo("OLED Comet is still running. No changes were made.")
 		return
 	}
 
 	var pid uint32
 	procGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	if pid == 0 {
-		showError("Could not identify the running OLED process. No shutdown was attempted.", nil)
+		showError("Could not identify the running OLED Comet process. No shutdown was attempted.", nil)
 		return
 	}
 
 	process, _, openErr := procOpenProcess.Call(processSynchronize, 0, uintptr(pid))
 	if process == 0 {
-		showError("Could not verify the running OLED process. No shutdown was attempted.", openErr)
+		showError("Could not verify the running OLED Comet process. No shutdown was attempted.", openErr)
 		return
 	}
 	defer procCloseHandle.Call(process)
 
 	if posted, _, postErr := procPostMessageW.Call(hwnd, wmClose, 0, 0); posted == 0 {
-		showError("Could not send the shutdown request to OLED. No success confirmation will be shown.", postErr)
+		showError("Could not send the shutdown request to OLED Comet. No success confirmation will be shown.", postErr)
 		return
 	}
 
@@ -214,7 +214,7 @@ func handleExistingInstance(hwnd uintptr) {
 }
 
 func confirmExit(question string) bool {
-	return showDialog("Exit OLED", question, mbYesNo|mbDefaultNo|mbIconQuestion|mbSetForeground|mbTopmost) == idYes
+	return showDialog("Exit "+appName, question, mbYesNo|mbDefaultNo|mbIconQuestion|mbSetForeground|mbTopmost) == idYes
 }
 
 // Both exit paths confirm success only after the same Windows wait.
@@ -222,9 +222,9 @@ func verifyExit(process uintptr) {
 	waitResult, _, waitErr := procWaitForSingleObject.Call(process, exitWaitTimeoutMs)
 	if waitResult != waitObject0 {
 		if waitResult == waitTimeout {
-			showError("OLED did not exit within the verification period. It may still be running. No success confirmation was shown.", nil)
+			showError("OLED Comet did not exit within the verification period. It may still be running. No success confirmation was shown.", nil)
 		} else {
-			showError("Windows could not verify that OLED exited. No success confirmation was shown.", waitErr)
+			showError("Windows could not verify that OLED Comet exited. No success confirmation was shown.", waitErr)
 		}
 		return
 	}
@@ -238,11 +238,11 @@ func showExitConfirmation() {
 	defer runtime.UnlockOSThread()
 	timer, _, _ := procSetTimer.Call(0, 0, 4000, closeNoticeCallback)
 	if timer == 0 {
-		showInfo("OLED monitoring has stopped. Click OK to close this notice.")
+		showInfo("OLED Comet monitoring has stopped. Click OK to close this notice.")
 		return
 	}
 	defer procKillTimer.Call(0, timer)
-	showInfo("OLED monitoring has stopped.\n\nThis notice closes automatically in four seconds.")
+	showInfo("OLED Comet monitoring has stopped.\n\nThis notice closes automatically in four seconds.")
 }
 
 var (
@@ -266,7 +266,7 @@ var (
 )
 
 func showInfo(message string) {
-	showDialog("OLED", message, mbOK|mbIconInfo|mbSetForeground)
+	showDialog(appName, message, mbOK|mbIconInfo|mbSetForeground)
 }
 
 func showDialog(title, message string, flags uintptr) uintptr {

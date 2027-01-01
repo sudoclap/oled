@@ -15,7 +15,7 @@ Each group uses the same order of monitoring, active, paused and unavailable. Th
 Edit the root VERSION and REVISION files for the About dialog and build output. Refresh the resource object when changing versions or artwork. Run the following in Git Bash from the project root using Go and the Go bin directory on PATH.
 
 ```bash
-# Only after artwork changes, with Node and Inkscape on PATH
+# Only after artwork changes, with Node, Inkscape and ImageMagick 6 (convert) on PATH
 node assets/icons.mjs
 
 # After artwork or version changes

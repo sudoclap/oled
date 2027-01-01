@@ -22,8 +22,8 @@ jobs:
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
           $revision = (Get-Content REVISION -Raw).Trim()
-          $file = Get-Item OLED-m1-idler.exe
+          $file = Get-Item OLED-Comet.exe
           if ($file.VersionInfo.FileVersion -ne "$version.$revision") { throw 'File version mismatch' }
           $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
-          if ((Get-Content "SHA256SUMS-v$version-r$revision.txt") -ne "$hash  $($file.Name)") { throw 'Checksum mismatch' }
-          [void][scriptblock]::Create((Get-Content tools/Measure-OLED.ps1 -Raw))
+          if ((Get-Content "SHA256SUMS-v$version.txt") -ne "$hash  $($file.Name)") { throw 'Checksum mismatch' }
+          [void][scriptblock]::Create((Get-Content tools/Measure-OLED-Comet.ps1 -Raw))

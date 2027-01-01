@@ -50,7 +50,7 @@ func cancelPicker() {
 		state.idle.reset(tickNow())
 		startMonitoring()
 		if state.restoreOverlay {
-			startScreensaver(false)
+			startScreensaver(true)
 		}
 	}
 	state.restoreOverlay = false
@@ -65,10 +65,13 @@ func chooseDisplay(index int) {
 		handleDisplayChange()
 		return
 	}
-	if err := saveAppConfig(appConfig{MonitorIdentity: candidate.IdentityKey}); err != nil {
+	next := state.config
+	next.MonitorIdentity = candidate.IdentityKey
+	if err := saveAppConfig(next); err != nil {
 		showError("Could not save the display. The previous choice is unchanged.\n\n"+err.Error(), nil)
 		return
 	}
+	state.config = next
 	closePicker()
 	state.restoreOverlay = false
 	setTarget(candidate)
@@ -80,7 +83,7 @@ func showIdentifyMarker(candidate monitorCandidate, displayNumber int) {
 		procDestroyWindow.Call(state.identifyWindow)
 		state.identifyWindow = 0
 	}
-	label := fmt.Sprintf("OLED DISPLAY CHECK  •  DISPLAY %d\n%s", displayNumber, candidate.FriendlyName)
+	label := fmt.Sprintf("OLED Comet display check  •  DISPLAY %d\n%s", displayNumber, candidate.FriendlyName)
 	state.identifyText, _ = syscall.UTF16PtrFromString(label)
 	identifyTitlePtr, _ := syscall.UTF16PtrFromString(identifyWindowTitle)
 	marker, _, _ := procCreateWindowExW.Call(
@@ -96,8 +99,7 @@ func showIdentifyMarker(candidate monitorCandidate, displayNumber int) {
 		return
 	}
 	state.identifyWindow = marker
-	procSetWindowPos.Call(marker, hwndTopmost, uintptr(candidate.Rect.Left+28), uintptr(candidate.Rect.Top+28), 360, 104, swpNoActivate|swpShowWindow)
-	procShowWindow.Call(marker, swShowNoActivate)
+	showBanner(marker, candidate.Rect, 390, 104, false)
 	if timer, _, timerErr := procSetTimer.Call(marker, timerIdentify, identifyDuration, 0); timer == 0 {
 		procDestroyWindow.Call(marker)
 		showError("Could not start the display identification timer. The marker was closed.", timerErr)
@@ -117,7 +119,43 @@ func paintBanner(hwnd uintptr, text *uint16) {
 	procFillRect.Call(hdc, uintptr(unsafe.Pointer(&client)), state.identifyBrush)
 	procSetBkMode.Call(hdc, transparent)
 	procSetTextColor.Call(hdc, colorRef(colorRGB{R: 224, G: 239, B: 246}))
-	client.Top += 18
-	procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(text)), ^uintptr(0), uintptr(unsafe.Pointer(&client)), dtCenter|dtVCenter|dtWordBreak)
+	dpi := bannerDPI(hwnd)
+	name, _ := syscall.UTF16PtrFromString("Segoe UI")
+	font, _, _ := createFont.Call(uintptr(-16*dpi/96), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(name)))
+	runtime.KeepAlive(name)
+	var old uintptr
+	if font != 0 {
+		old, _, _ = selectObject.Call(hdc, font)
+	}
+	const measure = 0x400
+	const noPrefix = 0x800
+	const flags = dtCenter | dtWordBreak | noPrefix
+	size := client
+	procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(text)), ^uintptr(0), uintptr(unsafe.Pointer(&size)), flags|measure)
+	client.Top = max(0, (client.Bottom-size.Bottom)/2)
+	procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(text)), ^uintptr(0), uintptr(unsafe.Pointer(&client)), flags)
+	if font != 0 {
+		selectObject.Call(hdc, old)
+		procDeleteObject.Call(font)
+	}
 	procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+}
+
+var (
+	createFont   = gdi32.NewProc("CreateFontW")
+	selectObject = gdi32.NewProc("SelectObject")
+)
+
+func bannerDPI(hwnd uintptr) int32 {
+	dpi, _, _ := getDpiForWindow.Call(hwnd)
+	if dpi == 0 {
+		return 96
+	}
+	return int32(dpi)
+}
+
+// Create hidden on the chosen display before querying its effective DPI.
+func showBanner(hwnd uintptr, target rect, w, h int32, center bool) {
+	r := bannerBounds(target, w, h, bannerDPI(hwnd), center)
+	procSetWindowPos.Call(hwnd, hwndTopmost, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), swpNoActivate|swpShowWindow)
 }

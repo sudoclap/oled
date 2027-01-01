@@ -17,13 +17,13 @@ func TestNotifyIconDataWLayout(t *testing.T) {
 }
 
 func TestExitReadyEventName(t *testing.T) {
-	if got, want := exitReadyEventName(1234), `Local\OLED.ExitReady.1234`; got != want {
+	if got, want := exitReadyEventName(1234), `Local\OLEDComet.ExitReady.1234`; got != want {
 		t.Fatalf("exitReadyEventName() = %q, want %q", got, want)
 	}
 }
 
 func TestWindowsProceduresAvailable(t *testing.T) {
-	for _, proc := range []*syscall.LazyProc{windowFromPoint, getAncestor, procGetClassName, registerPower, unregisterPower, readMemory, registerSession, unregisterSession, procDwmGetWindowAttribute, procShellNotifyIconW, procRegisterRawInputDevices, procCreateSolidBrush, regGetValue, systemParametersInfo, getSysColor, getDpiForWindow, getMetricsForDpi, destroyIcon} {
+	for _, proc := range []*syscall.LazyProc{windowFromPoint, getAncestor, procGetClassName, registerPower, unregisterPower, readMemory, registerSession, unregisterSession, procDwmGetWindowAttribute, procShellNotifyIconW, procRegisterRawInputDevices, procCreateSolidBrush, regGetValue, systemParametersInfo, getSysColor, getDpiForWindow, getMetricsForDpi, destroyIcon, registerShortcut, unregisterShortcut, getKeyState, setDialogText, createFont, selectObject} {
 		if err := proc.Find(); err != nil {
 			t.Fatal(err)
 		}
@@ -138,7 +138,29 @@ func TestFullscreenStatusAndManualOverride(t *testing.T) {
 		t.Fatal("manual start hidden by fullscreen status")
 	}
 	state.controls.manualPause = true
-	if canMonitor() || currentStatus().label != "Paused" {
-		t.Fatal("manual pause lost")
+	if canMonitor() || currentStatus().label != "Screensaver active" {
+		t.Fatal("manual overlay during pause lost")
+	}
+}
+
+func TestShortcutDialogCancel(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	original := state
+	defer func() { state = original }()
+	state = appState{target: monitorCandidate{Monitor: 1}, controls: controls{manualPause: true}}
+	state.instance, _, _ = procGetModuleHandleW.Call(0)
+	template := shortcutTemplate()
+	hwnd, _, err := procCreateDialog.Call(state.instance, uintptr(unsafe.Pointer(&template[0])), 0, shortcutCallback, 0)
+	runtime.KeepAlive(template)
+	if hwnd == 0 {
+		t.Fatal(err)
+	}
+	state.hotkey.dialog = hwnd
+	defer closeShortcutDialog()
+	state.hotkey.pending = shortcut{modCtrl | modShift, 'O'}
+	procSendMessageW.Call(hwnd, wmCommand, cancelButton, 0)
+	if state.hotkey.dialog != 0 || state.hotkey.pending != (shortcut{}) || state.rawInputReady || !state.controls.manualPause {
+		t.Fatal("shortcut cancel changed monitoring")
 	}
 }

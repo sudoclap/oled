@@ -1,4 +1,4 @@
-// Optional artwork rebuild. Run from the project root with Node and Inkscape.
+// Optional artwork rebuild. Run from the project root with Node, Inkscape and ImageMagick 6.
 import {execFileSync} from 'node:child_process'
 import {readFileSync, writeFileSync} from 'node:fs'
 
@@ -38,7 +38,9 @@ function makeIcon(name, source) {
   let offset = header.length
   const frames = sizes.map((size,i) => {
     const input = source(size)
-    const png = execFileSync('inkscape',['--pipe','--export-type=png','--export-width='+size,'--export-filename=-'],{input})
+    const rendered = execFileSync('inkscape',['--pipe','--export-type=png','--export-width='+size,'--export-filename=-'],{input})
+    // Clear invisible RGB values so resampling cannot introduce a white fringe.
+    const png = execFileSync('convert', ['png:-','-background','black','-alpha','background','-strip','png32:-'], {input: rendered})
     const p = 6 + i * 16
     header[p] = header[p+1] = size % 256
     header.writeUInt16LE(1,p+4)

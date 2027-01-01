@@ -62,6 +62,7 @@ func applySession(next sessionState) {
 		return
 	}
 	if state.session.paused() {
+		closeShortcutDialog()
 		if state.identifyWindow != 0 {
 			procDestroyWindow.Call(state.identifyWindow)
 		}
@@ -69,36 +70,48 @@ func applySession(next sessionState) {
 		updateTrayStatus()
 		return
 	}
-	// Refresh geometry and restart the adaptive delay.
+	if state.controls.expire(tickNow()) {
+		procKillTimer.Call(state.controller, timerPause)
+	}
+	// Revalidate the display before restarting the idle timer.
 	handleDisplayChange()
 }
 
 func startMonitoring() {
-	if !canMonitor() {
-		return
+	if canMonitor() {
+		startTracking()
 	}
+}
+
+func startTracking() bool {
 	primeCursorBaseline()
 	if !state.rawInputReady && !registerRawInput() {
 		pauseMonitoring("Could not register mouse and keyboard input.", nil)
-		return
+		return false
 	}
 	if timer, _, err := procSetTimer.Call(state.controller, timerController, uintptr(checkIntervalMs), 0); timer == 0 {
-		pauseMonitoring("Could not start the inactivity timer.", err)
+		pauseMonitoring("Could not start the input timer.", err)
+		return false
 	}
+	return true
+}
+
+func stopTracking() {
+	if state.controller != 0 {
+		procKillTimer.Call(state.controller, timerController)
+	}
+	unregisterRawInput()
+	clear(state.rawBuffer[:])
+	state.cursorKnown = false
 }
 
 func stopMonitoring() {
 	state.idle = idleTracker{}
 	closeNotice()
 	state.guard = mouseGuard{}
-	if state.controller != 0 {
-		procKillTimer.Call(state.controller, timerController)
-	}
+	stopTracking()
 	hideOverlay()
 	removeKeyboardHook()
-	unregisterRawInput()
-	clear(state.rawBuffer[:])
-	state.cursorKnown = false
 }
 
 func beginExit() {
@@ -106,6 +119,11 @@ func beginExit() {
 		return
 	}
 	state.exiting = true
+	closeShortcutDialog()
+	releaseHotkey(state.hotkey.id)
+	if state.controller != 0 {
+		procKillTimer.Call(state.controller, timerPause)
+	}
 	stopMonitoring()
 	if state.displayNotification != 0 {
 		unregisterPower.Call(state.displayNotification)

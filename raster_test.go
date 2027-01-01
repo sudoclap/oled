@@ -213,3 +213,18 @@ func TestSeamsAudit(t *testing.T) {
 	}
 	t.Log(count)
 }
+
+func TestBrighterCometSurvivesCrossing(t *testing.T) {
+	a := newCometAnimatorWithSeed(3440, 1440, 42)
+	bright := comet{X: 200, Y: 200, VelocityX: 40, Radius: 7, TailLength: 110, LifeSeconds: 30, AgeSeconds: 5, FadeIn: 2, FadeOut: 3, Color: ambientPalette[0]}
+	dim := bright
+	dim.Color = ambientPalette[2]
+	dim.AgeSeconds = .2
+	for _, pair := range [][cometCount]comet{{bright, dim}, {dim, bright}} {
+		a.comets = pair
+		got := a.tile.render(a, rect{190, 190, 211, 211})[2*21+16]
+		if got != 0x004039 {
+			t.Fatalf("unexpected crossing color %06x", got)
+		}
+	}
+}

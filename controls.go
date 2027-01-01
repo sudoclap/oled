@@ -4,11 +4,16 @@ package main
 // also stops monitoring, but requires a successful retry before activation.
 type controls struct {
 	manualPause bool
+	pauseUntil  uint64
 	failed      bool
 }
 
-func (c controls) canMonitor(session sessionState, connected, picking, exiting bool) bool {
-	return connected && !picking && !exiting && !session.paused() && !c.manualPause && !c.failed
+func (c controls) canStart(session sessionState, connected, selecting, exiting bool) bool {
+	return connected && !selecting && !exiting && !session.paused() && !c.failed
+}
+
+func (c controls) automatic(p preferences) bool {
+	return !c.manualPause && p.Timeout != "manual"
 }
 
 type mouseGuard struct {
@@ -37,4 +42,13 @@ func (g *mouseGuard) accept(p point, bounds rect, buttons uint16) bool {
 
 func sameDisplay(a, b monitorCandidate) bool {
 	return a.IdentityKey == b.IdentityKey && a.Rect == b.Rect && a.Monitor == b.Monitor
+}
+
+func (c *controls) expire(now uint64) bool {
+	if !c.manualPause || c.pauseUntil == 0 || now < c.pauseUntil {
+		return false
+	}
+	c.manualPause = false
+	c.pauseUntil = 0
+	return true
 }

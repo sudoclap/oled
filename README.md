@@ -6,59 +6,60 @@
 ████    ███   ████    ███    ████  █████  █   █  █
 ```
 
-# OLED
+# OLED Comet
 
 *One screen takes a break. You keep working.*
 
-A lightweight Windows screensaver for multi-monitor setups. Built for OLED, useful on any display.
+Give one display a black background and a few dim, drifting comets. Keep typing, playing or watching on the others.
 
-[Download for Windows 11 x64](https://github.com/sudoclap/oled/releases) · v0.1.10 · Portable · Offline · [MIT](LICENSE)
+Windows 11 x64 · Portable · Offline · [MIT](LICENSE)
 
-![Orbit comets wrap around one display while you type on another](docs/demo.gif)
+![Comets drift across the left display while the editor stays active on the right](docs/demo.gif)
 
 *Illustration with a shorter wait and larger, brighter comets.*
 
-## Give your OLED a break
+## First orbit
 
-1. Extract the ZIP and run `OLED-m1-idler.exe`.
-2. Select a row and click **Identify**. If the marker lands on your OLED, click **Use display**. OLED remembers the screen when Windows provides a stable device path.
-3. Close the welcome message. Want a preview? Right-click the tray icon and choose **Start screensaver now**.
+1. Extract `OLED-Comet-v0.1.11.zip` and run `OLED-Comet.exe`.
+2. Select a display, click **Identify** and check where the marker appears. Click **Use display**.
+3. Close the welcome message. Right-click the tray icon and choose **Start screensaver now** to try it.
+
+Move the mouse on the covered display to bring it back. **Esc** also works when the active window is there. **Space** leaves the saver alone.
+
+Comet remembers your choice when Windows supplies a unique device path. Look for a four-second notice on your next launch. Use **Change display...** to pick again. The list numbers can differ from Windows Settings. Mirrored outputs are excluded.
 
 ## When does it start?
 
-Leave the selected screen alone for **2 minutes** while working elsewhere. If the whole desktop is quiet, OLED waits **5 minutes** from your last activity on the selected display. Return to another screen between those marks and the saver can start right away. Brief pauses of up to 30 seconds count as working.
+The default is **2 minutes** away from the selected display if you've worked elsewhere in the last 30 seconds. When the whole desktop is quiet, it's **5 minutes** from your last activity on that display.
 
-Fullscreen on the selected display delays automatic starts, even with a paused video. Once OLED detects that fullscreen has ended, the timer starts over. **Start screensaver now** skips the wait and the fullscreen check.
+Fullscreen on the selected display delays automatic starts, even with paused video. The countdown resets when Comet detects that fullscreen ended. Detection uses window size and position, so some games and borderless windows can fool it.
 
-Move the mouse on the covered display to return, or press **Esc** if the active window is there. **Space** leaves it alone. Standard media keys still work.
+## Your call
 
-Already picked a screen? A four-second notice means OLED is running. Use **Change display...** in the tray to pick again. The numbers in the list belong to OLED and can differ from Windows Settings.
+Right-click the tray icon for **Settings**.
 
-## Coffee break?
+- **Idle timeout** offers Adaptive, 1, 2, 5, 10 or 15 minutes, or Manual only.
+- **Animation** switches between Orbit Comets and a completely black screen.
+- **Respect fullscreen apps** is on by default.
+- **Keyboard shortcut** is optional. Try **Ctrl+Shift+O** to start or dismiss the saver from any display. Pick a combination you don't use elsewhere.
+- **Restore defaults** keeps your display and any current pause.
 
-Right-click the Orbit Comet icon in the system tray. The ring follows your Windows theme. A solid teal ring is the fallback.
+Reading? Choose **Pause monitoring** for 15, 30 or 60 minutes, or until you resume. You can still start the saver manually during a pause or fullscreen. Dismissing it leaves an unexpired pause in place.
 
-- **Dismiss screensaver** brings the desktop back.
-- **Pause monitoring** is handy for reading or windowed video. **Resume monitoring** restarts the timer.
-- **Change display...** lets you pick another screen. **Cancel** keeps the previous choice.
-- **About OLED** shows the version, display and status. A double-click works too.
-
-To quit, choose **Exit OLED** or run the EXE again and select **Yes**. A short-lived copy checks that the main process has stopped. The confirmation closes after four seconds.
-
-OLED leaves Windows sleep settings alone. Manual pause survives sleep and locking until you resume or quit. Use **Win + L** to lock Windows. The comets are terrible security guards.
+Choose **Exit OLED Comet** or run the EXE again and confirm. A temporary copy verifies shutdown and closes its confirmation after four seconds. Pauses end on exit.
 
 ## Small print
 
-- OLED covers one selected display at a time on an extended desktop. Mirrored screens are excluded.
-- OLED handles mouse and keyboard events in memory. It tries to block typing aimed at the covered window. For windows split almost evenly across two screens, the pointer breaks the tie. Click the window you want to use before typing. No keystroke logs, telemetry, network calls or autostart.
-- Fullscreen detection uses window geometry. A borderless window can look fullscreen, and some games or overlays can hide a match. OLED never checks what you are watching.
-- Your display choice lives in `%LOCALAPPDATA%\OLED\config.json`.
-- Leave panel care enabled. For longer breaks, use standby.
+Comet processes input in memory and tries to block typing aimed at a covered window. Focus can be ambiguous across displays. Click the window you want before typing. To lock Windows, use **Win + L**. The comets are terrible security guards.
 
-## Build it yourself
+No network calls, telemetry, keystroke logs or autostart. Settings live in `%LOCALAPPDATA%\OLED Comet\config.json`. Comet leaves Windows sleep settings alone. Keep panel care enabled and use standby for longer breaks.
 
-Run `build-windows.cmd` with Go 1.27 or later on Windows x64. The app uses only Go’s standard library and Windows APIs. The [icon resources](assets/README.md) are included.
+Coming from v0.1.10? Exit the old app first. Comet asks you to pick a display again and leaves the old settings untouched.
 
-The EXE is unsigned. SmartScreen may show a warning. See [verification and privacy](SECURITY.md) for details.
+## Build
+
+Run `build-windows.cmd` with Go 1.27 or later on Windows x64. Only the standard library and Windows APIs are needed. [Icon resources](assets/README.md) are included.
+
+The EXE is unsigned. SmartScreen may warn you. See [verification and privacy](SECURITY.md).
 
 [Tests](TESTING.md) · [How it works](SPEC.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)

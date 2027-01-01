@@ -12,10 +12,10 @@ func TestSaveConfigWritesVersionedFileAtomically(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("LOCALAPPDATA", root)
 
-	if err := saveAppConfig(appConfig{MonitorIdentity: "PATH:monitor-a"}); err != nil {
+	if err := saveAppConfig(appConfig{preferences: defaults(), MonitorIdentity: "PATH:monitor-a"}); err != nil {
 		t.Fatalf("saveAppConfig() error = %v", err)
 	}
-	path := filepath.Join(root, "OLED", "config.json")
+	path := filepath.Join(root, "OLED Comet", "config.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
@@ -32,7 +32,7 @@ func TestSaveConfigWritesVersionedFileAtomically(t *testing.T) {
 func TestLoadLegacyConfig(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("LOCALAPPDATA", root)
-	path := filepath.Join(root, "OLED", "config.json")
+	path := filepath.Join(root, "OLED Comet", "config.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestLoadLegacyConfig(t *testing.T) {
 func TestLoadRejectsFutureConfigVersion(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("LOCALAPPDATA", root)
-	path := filepath.Join(root, "OLED", "config.json")
+	path := filepath.Join(root, "OLED Comet", "config.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +68,10 @@ func TestSaveConfigReplacesExistingFileAndLeavesNoTemporaryFile(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("LOCALAPPDATA", root)
 
-	if err := saveAppConfig(appConfig{MonitorIdentity: "PATH:old"}); err != nil {
+	if err := saveAppConfig(appConfig{preferences: defaults(), MonitorIdentity: "PATH:old"}); err != nil {
 		t.Fatalf("initial saveAppConfig() error = %v", err)
 	}
-	if err := saveAppConfig(appConfig{MonitorIdentity: "PATH:new"}); err != nil {
+	if err := saveAppConfig(appConfig{preferences: defaults(), MonitorIdentity: "PATH:new"}); err != nil {
 		t.Fatalf("replacement saveAppConfig() error = %v", err)
 	}
 	got, err := loadAppConfig()
@@ -82,7 +82,7 @@ func TestSaveConfigReplacesExistingFileAndLeavesNoTemporaryFile(t *testing.T) {
 		t.Fatalf("config identity = %q, want replacement value", got.MonitorIdentity)
 	}
 
-	matches, err := filepath.Glob(filepath.Join(root, "OLED", ".config-*.tmp"))
+	matches, err := filepath.Glob(filepath.Join(root, "OLED Comet", ".config-*.tmp"))
 	if err != nil {
 		t.Fatal(err)
 	}

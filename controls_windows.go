@@ -25,31 +25,25 @@ const (
 	wmLeftButtonUp = 0x0202
 )
 
-func canMonitor() bool {
-	return state.controls.canMonitor(state.session, state.target.Monitor != 0, state.picker != 0, state.exiting)
+func canStartManually() bool {
+	selecting := state.picker != 0 || state.hotkey.dialog != 0
+	return state.controls.canStart(state.session, state.target.Monitor != 0, selecting, state.exiting)
 }
 
-func setManualPause(paused bool) {
-	if state.session.paused() || state.picker != 0 || state.exiting || state.target.Monitor == 0 {
-		return
-	}
-	state.controls.manualPause = paused
-	if paused {
-		stopMonitoring()
-		updateTrayStatus()
-		return
-	}
-	// Revalidate even when the desktop changed without a notification.
-	handleDisplayChange()
+func canMonitor() bool {
+	return canStartManually() && state.controls.automatic(state.config.preferences)
 }
 
 func dismissScreensaver() {
 	state.idle.reset(tickNow())
 	hideOverlay()
+	if !canMonitor() {
+		stopTracking()
+	}
 }
 
 func startScreensaver(manual bool) {
-	if !canMonitor() || state.overlayOn {
+	if !canStartManually() || (!manual && !canMonitor()) || state.overlayOn {
 		return
 	}
 	closeNotice()
@@ -61,11 +55,11 @@ func startScreensaver(manual bool) {
 	for _, d := range displays {
 		if sameDisplay(d, state.target) {
 			state.idle.reset(tickNow())
-			primeCursorBaseline()
-			state.guard = mouseGuard{
-				origin: state.lastCursor,
-				armed:  manual && state.cursorKnown && pointInsideRect(state.lastCursor, state.target.Rect),
+			// Manual-only and paused modes track input only while the saver is visible.
+			if !startTracking() {
+				return
 			}
+			state.guard = mouseGuard{origin: state.lastCursor, armed: manual && state.cursorKnown && pointInsideRect(state.lastCursor, state.target.Rect)}
 			showOverlay()
 			return
 		}
@@ -85,14 +79,14 @@ func showAbout() {
 		return
 	}
 	closeNotice()
-	text := fmt.Sprintf("OLED v%s (rev. %s)  ·  Windows x64\nOne screen takes a break. You keep working.\n\n%s\n%s  ·  Idle timeout: %s\n\nBuilt by sudoclap  ·  MIT License", strings.TrimSpace(versionText), strings.TrimSpace(revisionText), displaySummary(), currentStatus().label, idleDescription())
-	showDialog("About OLED", text, mbOK|mbIconInfo|mbSetForeground)
+	text := fmt.Sprintf("OLED Comet v%s (rev. %s)  ·  Windows x64\nOne screen takes a break. You keep working.\n\n%s\n%s  ·  Idle timeout: %s\n\nBuilt by sudoclap  ·  MIT License", strings.TrimSpace(versionText), strings.TrimSpace(revisionText), displaySummary(), currentStatus().label, state.config.description())
+	showDialog("About "+appName, text, mbOK|mbIconInfo|mbSetForeground)
 }
 
 // Use a non-activating window. A timed message box could steal typing
 // focus or close a different dialog from the same thread.
 func showStartupNotice() {
-	if !canMonitor() {
+	if !canStartManually() {
 		return
 	}
 	width, height := min(state.target.Width, int32(490)), int32(100)
@@ -108,12 +102,12 @@ func showStartupNotice() {
 		return
 	}
 	state.notice = hwnd
-	state.noticeText, _ = syscall.UTF16PtrFromString("OLED is running  ·  " + displaySummary() + "\n" + idleDescription() + "\nRight-click the tray icon for controls")
+	state.noticeText, _ = syscall.UTF16PtrFromString("OLED Comet is running  ·  " + displaySummary() + "\n" + state.config.description() + "\nRight-click the tray icon for controls")
 	if timer, _, _ := procSetTimer.Call(hwnd, timerNotice, 4000, 0); timer == 0 {
 		closeNotice()
 		return
 	}
-	procShowWindow.Call(hwnd, swShowNoActivate)
+	showBanner(hwnd, state.target.Rect, 490, 112, true)
 }
 
 func closeNotice() {

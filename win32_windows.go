@@ -2,10 +2,9 @@ package main
 
 // Win32 declarations shared by the controller and its windows.
 const (
-	appName             = "OLED"
-	windowClass         = "SUDOCLAP.OLED.Controller.1"
-	windowTitle         = "OLED - Background Controller"
-	identifyWindowTitle = "OLED - Display Identification"
+	windowClass         = "SUDOCLAP." + instanceID + ".Controller"
+	windowTitle         = appName + " - Background Controller"
+	identifyWindowTitle = appName + " - Display Identification"
 
 	checkIntervalMs     uint32 = 1_000
 	animationIntervalMs uint32 = 66 // approximately 15 FPS

@@ -1,6 +1,6 @@
 //go:build windows
 
-// OLED is a small, offline Windows utility that protects one selected monitor
+// OLED Comet is a small, offline Windows utility that protects one selected monitor
 // with a black background and a few dim, moving ambient comets.
 // It uses the Windows display and input APIs directly; no external modules,
 // network access, telemetry, services, or registry writes are required.
@@ -17,6 +17,9 @@ import (
 )
 
 type appState struct {
+	config              appConfig
+	hotkey              hotkeyState
+	menuOpen            bool
 	session             sessionState
 	sessionRegistered   bool
 	displayNotification uintptr
@@ -70,7 +73,7 @@ var keyboardHookCallback uintptr
 func main() {
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 || os.Args[1] != "--confirm-exit" {
-			showError("Start OLED without command-line arguments.", nil)
+			showError("Start OLED Comet without command-line arguments.", nil)
 			return
 		}
 		pid, err := strconv.ParseUint(os.Args[2], 10, 32)
@@ -101,20 +104,20 @@ func main() {
 
 	const perMonitorAwareV2 = ^uintptr(3) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
 	if oldContext, _, callErr := procSetThreadDpiAwarenessContext.Call(perMonitorAwareV2); oldContext == 0 {
-		showError("Could not enable per-monitor DPI awareness. OLED stopped to avoid covering the wrong display.", callErr)
+		showError("Could not enable per-monitor DPI awareness. OLED Comet stopped to avoid covering the wrong display.", callErr)
 		return
 	}
 
 	ownsMutex, mutexErr := acquireSingleInstanceMutex()
 	if mutexErr != nil {
-		showError("Could not establish the OLED single-instance lock.", mutexErr)
+		showError("Could not establish the OLED Comet single-instance lock.", mutexErr)
 		return
 	}
 	if !ownsMutex {
 		controller := waitForControllerWindow()
 		if controller == 0 {
 			closeInstanceMutexHandle()
-			showError("Another OLED instance owns the application lock, but its controller window could not be found. No second instance was started.", nil)
+			showError("Another OLED Comet instance owns the application lock, but its controller window could not be found. No second instance was started.", nil)
 			return
 		}
 		handleExistingInstance(controller)
@@ -155,7 +158,7 @@ func main() {
 	runtime.KeepAlive(&wc)
 	if atom == 0 {
 		if errno, ok := callErr.(syscall.Errno); !ok || errno != 1410 {
-			showError("Could not register the OLED window class.", callErr)
+			showError("Could not register the OLED Comet window class.", callErr)
 			cleanup()
 			return
 		}
@@ -178,7 +181,7 @@ func main() {
 
 	// NOTIFY_FOR_THIS_SESSION restricts notifications to our own session.
 	if ok, _, err := registerSession.Call(controller, 0); ok == 0 {
-		showError("Could not watch session changes. OLED did not start.", err)
+		showError("Could not watch session changes. OLED Comet did not start.", err)
 		cleanup()
 		return
 	}
@@ -194,16 +197,17 @@ func main() {
 
 	cfg, cfgErr := loadAppConfig()
 	if cfgErr != nil {
-		showError("Could not read the OLED configuration. No existing configuration was changed. Check or remove %LOCALAPPDATA%\\OLED\\config.json, then start OLED again.\n\n"+cfgErr.Error(), nil)
+		showError("Could not read the OLED Comet configuration. No existing configuration was changed. Check or remove %LOCALAPPDATA%\\OLED Comet\\config.json, then start OLED Comet again.\n\n"+cfgErr.Error(), nil)
 		cleanup()
 		return
 	}
+	state.config = cfg
 	if cfg.MonitorIdentity != "" {
 		if candidate, found := findCandidateByIdentity(candidates, cfg.MonitorIdentity); found {
 			setTarget(candidate)
 			activateMonitoringUX(false)
 		} else if !showDisplayPicker() {
-			showError("The saved OLED monitor is not connected, and the display selector could not be opened.", nil)
+			showError("The saved monitor is not connected, and the display selector could not be opened.", nil)
 			cleanup()
 			return
 		}
@@ -215,11 +219,17 @@ func main() {
 
 	// Optional. Lock and suspend handling also works without display events.
 	state.displayNotification, _, _ = registerPower.Call(controller, uintptr(unsafe.Pointer(&sessionDisplayStatus)), 0)
+	if !state.exiting {
+		restoreHotkey()
+	}
 	var message msg
 	for {
 		ret, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&message)), 0, 0, 0)
 		if int32(ret) <= 0 {
 			break
+		}
+		if state.hotkey.dialog != 0 && shortcutMessage(&message) {
+			continue
 		}
 		if state.picker != 0 {
 			if handled, _, _ := procIsDialogMessageW.Call(state.picker, uintptr(unsafe.Pointer(&message))); handled != 0 {
@@ -273,7 +283,20 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 			}
 			return 0
 		}
+	case wmHotkey:
+		if hwnd == state.controller && wParam == state.hotkey.id && wParam != 0 && !state.menuOpen && state.hotkey.dialog == 0 {
+			if state.overlayOn {
+				dismissScreensaver()
+			} else {
+				startScreensaver(true)
+			}
+			return 0
+		}
 	case wmTimer:
+		if hwnd == state.controller && wParam == timerPause {
+			expirePause()
+			return 0
+		}
 		if hwnd == state.controller && wParam == timerController {
 			checkTargetInactivity()
 			return 0
@@ -401,15 +424,15 @@ func setTarget(candidate monitorCandidate) {
 }
 
 func checkTargetInactivity() {
-	if !canMonitor() {
+	if !state.overlayOn && !canMonitor() {
 		return
 	}
 	trackCursorMovement()
-	if state.overlayOn {
+	if state.overlayOn || !canMonitor() || state.menuOpen {
 		return
 	}
 	waiting := state.idle.fullscreen
-	start := state.idle.shouldStart(tickNow(), fullscreenOnTarget)
+	start := state.idle.shouldStart(tickNow(), state.config.preferences, fullscreenOnTarget)
 	if waiting != state.idle.fullscreen {
 		updateTrayStatus()
 	}
@@ -419,6 +442,7 @@ func checkTargetInactivity() {
 }
 
 func handleDisplayChange() {
+	closeShortcutDialog()
 	state.restoreOverlay = false
 	state.target = monitorCandidate{IdentityKey: state.target.IdentityKey}
 	stopMonitoring()
@@ -429,7 +453,7 @@ func handleDisplayChange() {
 	}
 	candidates, err := enumerateActiveDisplays()
 	if err != nil {
-		showError("Windows display configuration changed, but OLED could not refresh the display list.\n\n"+err.Error(), nil)
+		showError("Windows display configuration changed, but OLED Comet could not refresh the display list.\n\n"+err.Error(), nil)
 		requestQuit()
 		return
 	}
@@ -441,10 +465,11 @@ func handleDisplayChange() {
 			state.picker = 0
 		}
 		setTarget(candidate)
+		activateMonitoringUX(false)
 		return
 	}
 	if !showDisplayPicker() {
-		showError("The selected OLED monitor is no longer available. Restart OLED after reconnecting the display.", nil)
+		showError("The selected monitor is no longer available. Restart OLED Comet after reconnecting the display.", nil)
 		requestQuit()
 	}
 }

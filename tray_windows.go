@@ -25,8 +25,8 @@ const (
 	tpmRightButton = 0x0002
 	tpmReturnCmd   = 0x0100
 
-	menuAbout    = 41001
-	menuExitOLED = 41002
+	menuAbout = 41001
+	menuExit  = 41002
 )
 
 type notifyIconDataW struct {
@@ -69,7 +69,7 @@ func activateMonitoringUX(firstChoice bool) {
 	}
 	state.theme = readTrayTheme()
 	if !sendTray(true) {
-		showError("Could not add the OLED tray icon. OLED will stop instead of running without a visible way to check or exit the application.", nil)
+		showError("Could not add the OLED Comet tray icon. OLED Comet will stop instead of running without a visible way to check or exit the application.", nil)
 		requestQuit()
 		return
 	}
@@ -83,7 +83,13 @@ func activateMonitoringUX(firstChoice bool) {
 		showStartupNotice()
 		return
 	}
-	showInfo("OLED is running.\n\n" + displaySummary() + "\nIdle timeout: " + idleDescription() + ".\nFullscreen on this display delays automatic starts.\n\nRight-click the tray icon to start now, pause, change display or exit.")
+	details := "Idle timeout: " + state.config.description() + "."
+	if state.config.Timeout == "manual" {
+		details = "Manual only. Choose Start screensaver now from the tray."
+	} else if state.config.RespectFullscreen {
+		details += "\nFullscreen on this display delays automatic starts."
+	}
+	showInfo("OLED Comet is running.\n\n" + displaySummary() + "\n" + details + "\n\nRight-click the tray icon for settings, display selection or exit.")
 }
 
 func sendTray(add bool) bool {
@@ -100,7 +106,7 @@ func sendTray(add bool) bool {
 	data := makeNotifyIconData(nifMessage | nifIcon | nifTip)
 	data.CallbackMessage = wmAppTray
 	data.Icon = icon
-	setNotifyTooltip(&data, "OLED - "+status.label)
+	setNotifyTooltip(&data, appName+" - "+status.label)
 	action := uintptr(nimModify)
 	if add {
 		action = nimAdd
@@ -131,6 +137,20 @@ func setNotifyTooltip(data *notifyIconDataW, text string) {
 }
 
 func currentStatus() trayStatus {
+	if state.hotkey.dialog != 0 {
+		return trayStatus{"Choosing shortcut", symbolPaused}
+	}
+	if !state.overlayOn && canStartManually() {
+		if state.controls.manualPause {
+			return trayStatus{pauseLabel(), symbolPaused}
+		}
+		if state.config.Timeout == "manual" {
+			return trayStatus{"Manual only", symbolMonitoring}
+		}
+	}
+	if state.overlayOn && canStartManually() {
+		return trayStatus{"Screensaver active", symbolActive}
+	}
 	if state.idle.fullscreen && canMonitor() && !state.overlayOn {
 		return trayStatus{"Fullscreen detected", symbolMonitoring}
 	}
@@ -169,7 +189,7 @@ func syncTray(timerTick bool) {
 func stopWithoutTray() {
 	beginExit()
 	procKillTimer.Call(state.controller, timerTrayRestore)
-	showError("OLED stopped monitoring because the tray icon could not be restored. Restart OLED when the taskbar is available.", nil)
+	showError("OLED Comet stopped monitoring because the tray icon could not be restored. Restart OLED Comet when the taskbar is available.", nil)
 	requestQuit()
 }
 
@@ -184,6 +204,15 @@ func removeTrayIcon() {
 }
 
 func showTrayMenu() {
+	if state.menuOpen {
+		return
+	}
+	if state.hotkey.dialog != 0 {
+		procSetForegroundWindow.Call(state.hotkey.dialog)
+		return
+	}
+	state.menuOpen = true
+	defer func() { state.menuOpen = false }()
 	if !state.trayAdded || state.controller == 0 || state.exiting {
 		return
 	}
@@ -196,20 +225,11 @@ func showTrayMenu() {
 	appendTrayMenuItem(menu, mfString|mfGray, 0, displaySummary())
 	appendTrayMenuItem(menu, mfString|mfGray, 0, currentStatus().label)
 	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
-	if canMonitor() {
-		if state.overlayOn {
-			appendTrayMenuItem(menu, mfString, menuDismiss, "Dismiss screensaver")
-		} else {
-			appendTrayMenuItem(menu, mfString, menuStart, "Start screensaver now")
-		}
-		appendTrayMenuItem(menu, mfString, menuPause, "Pause monitoring")
-	} else if state.target.Monitor != 0 && !state.session.paused() && state.picker == 0 {
-		appendTrayMenuItem(menu, mfString, menuResume, "Resume monitoring")
-	}
+	appendControls(menu)
 	appendTrayMenuItem(menu, mfString, menuChange, "Change display...")
 	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
-	appendTrayMenuItem(menu, mfString, menuAbout, "About OLED")
-	appendTrayMenuItem(menu, mfString, menuExitOLED, "Exit OLED")
+	appendTrayMenuItem(menu, mfString, menuAbout, "About "+appName)
+	appendTrayMenuItem(menu, mfString, menuExit, "Exit "+appName)
 
 	var cursor point
 	if ok, _, _ := procGetCursorPosForMenu.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
@@ -240,20 +260,31 @@ func showTrayMenu() {
 	case menuDismiss:
 		dismissScreensaver()
 	case menuPause:
-		setManualPause(true)
+		pauseFor(0)
+	case menuPause15:
+		pauseFor(15)
+	case menuPause30:
+		pauseFor(30)
+	case menuPause60:
+		pauseFor(60)
 	case menuResume:
-		setManualPause(false)
+		resumeMonitoring()
 	case menuChange:
 		changeDisplay()
 	case menuAbout:
 		showAbout()
-	case menuExitOLED:
+	case menuExit:
 		requestExitFromTray()
+	default:
+		if selected != 0 {
+			changeSettings(selected)
+		}
 	}
 }
 
-func appendTrayMenuItem(menu uintptr, flags uint32, id uintptr, label string) {
+func appendTrayMenuItem(menu uintptr, flags uint32, id uintptr, label string) bool {
 	text, _ := syscall.UTF16PtrFromString(label)
-	procAppendMenuW.Call(menu, uintptr(flags), id, uintptr(unsafe.Pointer(text)))
+	ok, _, _ := procAppendMenuW.Call(menu, uintptr(flags), id, uintptr(unsafe.Pointer(text)))
 	runtime.KeepAlive(text)
+	return ok != 0
 }

@@ -100,7 +100,9 @@ func drawComet(pixels []uint32, area, bounds rect, c comet, fade float64) {
 			v := light * fade
 			rgb := uint32(float64(c.Color.R)*v+.5)<<16 | uint32(float64(c.Color.G)*v+.5)<<8 | uint32(float64(c.Color.B)*v+.5)
 			i := row + x - area.Left
-			pixels[i] = max(pixels[i], rgb)
+			if pixels[i] == 0 || luma(rgb) > luma(pixels[i]) {
+				pixels[i] = rgb
+			}
 		}
 	}
 }
@@ -113,4 +115,10 @@ type segment struct{ start, end, gain float64 }
 
 func (s segment) at(back float64) float64 {
 	return s.gain * clamp(min(back-s.start, s.end-back)+.5, 0, 1)
+}
+
+// Compare approximate perceived brightness, never the packed RGB integer.
+// Keep one original color so crossing trails cannot add brightness.
+func luma(rgb uint32) uint32 {
+	return 54*((rgb>>16)&255) + 183*((rgb>>8)&255) + 19*(rgb&255)
 }

@@ -93,3 +93,14 @@ func (a *cometAnimator) distance(dx, dy float64) float64 {
 	dx, dy = math.Abs(dx), math.Abs(dy)
 	return math.Hypot(min(dx, a.width-dx), min(dy, a.height-dy))
 }
+
+func bannerBounds(target rect, w, h, dpi int32, center bool) rect {
+	margin := 28 * dpi / 96
+	width, height := target.Right-target.Left, target.Bottom-target.Top
+	w, h = min(w*dpi/96, width), min(h*dpi/96, height)
+	x, y := target.Left+min(margin, width-w), target.Top+min(margin, height-h)
+	if center {
+		x = target.Left + (width-w)/2
+	}
+	return rect{x, y, x + w, y + h}
+}

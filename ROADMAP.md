@@ -1,26 +1,15 @@
 # Roadmap
 
-OLED protects one selected screen in an extended desktop. Simultaneous overlays, automatic OLED detection and a system-wide screensaver are outside the current scope.
+OLED Comet covers one selected display. The standalone EXE must stay below 5,000,000 bytes.
 
-## Size targets
+## v0.1.11 · Windows validation
 
-Keep the standalone OLED executable below 5,000,000 bytes. The separate OLED POP experiment has a ceiling of 10,000,000 bytes if development starts. Its artwork stays out of the main build.
+Test settings, shortcuts, timed pauses, Blackout and the new application identity on real hardware. Check mixed scaling, reconnects, duplicate displays and sleep. Keep the feature set fixed through launch.
 
-## v0.1.11 — Settings and custom hotkeys
+## v0.2.0 · First public release
 
-- Preserve the saved display during upgrades and retain user preferences when switching displays.
-- Keep setup limited to display selection. Offer a tray submenu for an idle timeout, fullscreen behavior and an optional shortcut.
-- Preserve current wake controls by default. Test conflicts before introducing a shortcut to start or dismiss the saver.
-- Offer Blackout, temporary pause and a way to restore defaults. Freeze features after this milestone.
+Review Win32 resource ownership, input routing and exit confirmation. Measure CPU, private memory and handle counts over repeated sessions. Verify the clean build, checksums and documentation. Capture a Windows demo.
 
-## v0.2.0 — First public release candidate
+## Later
 
-- Capture a real Windows demo and review the shorter OLED.exe name before distribution.
-- Freeze features and review Win32 boundaries, resource cleanup, documentation and reproducibility.
-- Test extended desktops with mixed DPI, display changes, input routing and power transitions. Measure CPU, private memory and handle counts on Windows.
-
-## Later ideas
-
-- Consider optional animation intensity or styles within the same brightness and coverage limits.
-- Expand Windows tests for mixed DPI, reconnects, clone mode, Explorer restart and windows spanning displays.
-- Revisit release automation and Authenticode signing if distribution expands.
+Consider signing and additional animation refinements. A playful spin-off (working names OLED Fizz or OLED Pop) would have its own artwork and a separate 10,000,000-byte budget.

@@ -87,7 +87,7 @@ func enumerateActiveDisplays() ([]monitorCandidate, error) {
 	}
 
 	candidates := make([]monitorCandidate, 0, len(paths))
-	seen := make(map[string]bool)
+
 	mirrored := false
 	for _, path := range paths {
 		if sharedSource(paths, path.SourceInfo) {
@@ -114,11 +114,7 @@ func enumerateActiveDisplays() ([]monitorCandidate, error) {
 			friendly = "Unknown monitor"
 		}
 		identity := monitorIdentityKey(devicePath, deviceName, target.EDIDManufacturerID, target.EDIDProductCodeID)
-		if seen[identity] {
-			continue
-		}
-		seen[identity] = true
-
+		// Keep duplicates so automatic restoration can reject ambiguous matches.
 		width := geometry.Rect.Right - geometry.Rect.Left
 		height := geometry.Rect.Bottom - geometry.Rect.Top
 		candidates = append(candidates, monitorCandidate{
@@ -137,7 +133,7 @@ func enumerateActiveDisplays() ([]monitorCandidate, error) {
 	}
 
 	if len(candidates) == 0 && mirrored {
-		return nil, fmt.Errorf("OLED cannot cover mirrored displays independently. Select Extend in Windows Display settings and restart OLED")
+		return nil, fmt.Errorf("OLED Comet cannot cover mirrored displays independently. Select Extend in Windows Display settings and restart OLED Comet")
 	}
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("Windows did not return any usable active display paths")
