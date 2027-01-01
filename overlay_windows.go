@@ -95,16 +95,15 @@ type bitmapHeader struct {
 
 func drawComets(hdc uintptr, a *cometAnimator) {
 	for _, c := range a.comets {
-		area := cometBounds(c, a.width, a.height)
-		w, h := area.Right-area.Left, area.Bottom-area.Top
-		if w <= 0 || h <= 0 {
-			continue
-		}
-		pixels := a.tile.render(a, area)
-		info := bitmapHeader{Size: uint32(unsafe.Sizeof(bitmapHeader{})), Width: w, Height: -h, Planes: 1, BitCount: 32}
-		procSetDIBitsToDevice.Call(hdc, uintptr(area.Left), uintptr(area.Top), uintptr(w), uintptr(h),
-			0, 0, 0, uintptr(h), uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&info)), 0)
-		runtime.KeepAlive(pixels)
+		a.pieces(cometBounds(c), func(area rect) {
+			w, h := area.Right-area.Left, area.Bottom-area.Top
+
+			pixels := a.tile.render(a, area)
+			info := bitmapHeader{Size: uint32(unsafe.Sizeof(bitmapHeader{})), Width: w, Height: -h, Planes: 1, BitCount: 32}
+			procSetDIBitsToDevice.Call(hdc, uintptr(area.Left), uintptr(area.Top), uintptr(w), uintptr(h),
+				0, 0, 0, uintptr(h), uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&info)), 0)
+			runtime.KeepAlive(pixels)
+		})
 	}
 }
 

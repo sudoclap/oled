@@ -23,10 +23,10 @@
 
 - Show a borderless, topmost, non-activating overlay over the selected monitor only.
 - Use RGB(0, 0, 0) as the background.
-- Draw a teal signature comet and three differently colored companions. Each has a soft core, a gap and a curved, tapered tail. At 1440 pixels on the short edge, the core diameter is roughly 10–14 pixels and the tail reaches 112–180 pixels behind the center.
-- Limit each RGB channel to 64/255. Fade in over two seconds, fade out over three and attenuate near edges. The palette is a design choice, not a physical luminance limit.
-- Rotate velocity at a small constant rate per lifetime. Randomize direction, turn, speed and lifetime (18–32 seconds). Prefer spawn locations away from each other and from the previous spawn.
-- Respawn a comet when its lifetime expires or its head leaves the display bounds.
+- Orbit Vector uses an open ring, a satellite and three broken lines. Keep one teal comet and three distinct accents. Trails reach 69–117 pixels behind the center at 1440 pixels on the short edge.
+- Cap each channel at 64/255. This limit applies to pixel values. Actual panel luminance varies. Show teal immediately, fade in companions over 1.5–2.5 seconds and fade each comet out over 2.5–4 seconds.
+- Vary curvature slowly. After 24–45 seconds of simulated age, pick a fresh position, favoring distance from active comets and the previous spawn across seams.
+- Wrap at edges and corners. Split damage into local rectangles before painting. Measure elapsed time and cap motion at 125 ms per frame after stalls.
 - Run the animation at approximately 15 FPS when showing the overlay. Stop the animation timer on dismissal.
 - Coordinates and trail lengths are derived from the selected display's pixel dimensions. No fixed aspect-ratio layout is used.
 - Activate after 120 seconds without input attributed to the selected display.
@@ -53,16 +53,17 @@
 - Track lock, disconnection and suspend separately. On the first pause, stop the idle and animation timers, dismiss the overlay, release the hook and unregister Raw Input. Clear the raw event buffer after every event and during cleanup.
 - Resume only after all pause reasons clear. Refresh the display list and reset the idle period. Ask again if the stored device path cannot be matched.
 - Use kernel32 to resolve the Windows system directory and load the remaining app DLLs by absolute path.
-- The application handles session and suspend notifications. It does not control monitor power or lock the desktop.
+- Pause for lock, disconnect, suspend and session display-off notifications. Wait for all reasons to clear before checking the display again. Keep manual pause independent.
+- Register for GUID_SESSION_DISPLAY_STATUS when available. Dimming allows animation. If registration fails, lock and suspend handling remain available. Windows controls sleep and display power.
 
 ## Rendering and resource use
 
 - Native Win32/GDI rendering; no external graphics engine or asset files.
-- Reuse a fixed-size animator and a small, fixed number of comet states; do not allocate per animation frame.
+- Reuse a fixed-size animator and a small, fixed number of comet states; target zero allocations per portable render step.
 - Render into a reusable 32-bit top-down tile. Transfer each tile with SetDIBitsToDevice. Recompose overlapping regions without additive blending.
 - Invalidate only the small old/new comet regions between frames; do not repaint the full display on every animation tick.
 - No busy loop. The controller checks inactivity once per second; the animation timer runs at approximately 15 FPS only while visible.
-- Target less than 0.25% lit area on tested displays. The portable suite checks non-black pixels in sampled frames. The opt-in hour test counts overlapping pixels once per frame and tracks exposure at 3440 × 1440.
+- Target less than 0.25% lit area on tested displays. The portable suite checks non-black pixels in sampled frames. The opt-in one- or eight-hour test counts overlapping pixels once per frame and tracks exposure at 3440 × 1440.
 
 ## OLED considerations
 

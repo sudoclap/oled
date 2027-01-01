@@ -84,7 +84,7 @@ func showAbout() {
 		return
 	}
 	closeNotice()
-	text := fmt.Sprintf("OLED v%s (rev. %s)  ·  Windows x64\nStill working? Your OLED doesn't have to.\n\n%s\n%s  ·  Idle timeout: %s\n\nBuilt by sudoclap  ·  MIT License", strings.TrimSpace(versionText), strings.TrimSpace(revisionText), displaySummary(), currentStatus().label, idleDescription())
+	text := fmt.Sprintf("OLED v%s (rev. %s)  ·  Windows x64\nOne screen takes a break. You keep working.\n\n%s\n%s  ·  Idle timeout: %s\n\nBuilt by sudoclap  ·  MIT License", strings.TrimSpace(versionText), strings.TrimSpace(revisionText), displaySummary(), currentStatus().label, idleDescription())
 	showDialog("About OLED", text, mbOK|mbIconInfo|mbSetForeground)
 }
 

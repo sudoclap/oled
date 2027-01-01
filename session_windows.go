@@ -12,6 +12,9 @@ var (
 	systemDirectory   = windowsSystemDirectory()
 	wts               = systemDLL("wtsapi32.dll")
 	registerSession   = wts.NewProc("WTSRegisterSessionNotification")
+	registerPower     = user32.NewProc("RegisterPowerSettingNotification")
+	unregisterPower   = user32.NewProc("UnregisterPowerSettingNotification")
+	readMemory        = kernel32.NewProc("ReadProcessMemory")
 	unregisterSession = wts.NewProc("WTSUnRegisterSessionNotification")
 )
 
@@ -29,8 +32,32 @@ func systemDLL(name string) *syscall.LazyDLL {
 }
 
 func handleSessionEvent(message uint32, event uintptr) {
+	applySession(state.session.next(message, event))
+}
+
+// GUID_SESSION_DISPLAY_STATUS describes the session, not a specific panel.
+var sessionDisplayStatus = syscall.GUID{Data1: 0x2B84C20E, Data2: 0xAD23, Data3: 0x4DDF, Data4: [8]byte{0x93, 0xDB, 0x05, 0xFF, 0xBD, 0x7E, 0xFC, 0xA5}}
+
+type displayPowerSetting struct {
+	ID            syscall.GUID
+	Length, Value uint32
+}
+
+func handleDisplayPower(address uintptr) {
+	// Copy the fixed-size notification from our own process. Invalid message
+	// pointers fail the copy without being dereferenced by Go.
+	var setting displayPowerSetting
+	const currentProcess = ^uintptr(0)
+	ok, _, _ := readMemory.Call(currentProcess, address, uintptr(unsafe.Pointer(&setting)), unsafe.Sizeof(setting), 0)
+	if ok == 0 || setting.ID != sessionDisplayStatus || setting.Length != 4 {
+		return
+	}
+	applySession(state.session.withDisplayPower(setting.Value))
+}
+
+func applySession(next sessionState) {
 	wasPaused := state.session.paused()
-	state.session = state.session.next(message, event)
+	state.session = next
 	if wasPaused == state.session.paused() || state.exiting {
 		return
 	}
@@ -79,6 +106,10 @@ func beginExit() {
 	}
 	state.exiting = true
 	stopMonitoring()
+	if state.displayNotification != 0 {
+		unregisterPower.Call(state.displayNotification)
+		state.displayNotification = 0
+	}
 	if state.sessionRegistered && state.controller != 0 {
 		unregisterSession.Call(state.controller)
 		state.sessionRegistered = false

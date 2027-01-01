@@ -31,3 +31,22 @@ func TestSessionTransitions(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayPowerTransitions(t *testing.T) {
+	off := sessionState{}.withDisplayPower(0)
+	if !off.paused() || off.withDisplayPower(99) != off {
+		t.Fatal("invalid power state")
+	}
+	for _, v := range []uint32{1, 2} {
+		if off.withDisplayPower(v).paused() {
+			t.Fatal("visible display remained paused")
+		}
+	}
+	locked := off.next(wmSessionChange, sessionLock).next(wmPowerBroadcast, powerSuspend)
+	if !locked.withDisplayPower(1).next(wmPowerBroadcast, powerResume).paused() {
+		t.Fatal("lock lost on wake")
+	}
+	if !locked.next(wmSessionChange, sessionUnlock).next(wmPowerBroadcast, powerResume).paused() {
+		t.Fatal("resumed with display off")
+	}
+}

@@ -3,11 +3,11 @@ package main
 // Lock, transport and sleep notifications may overlap and arrive in any order.
 // Keep them independent so waking a locked PC cannot restart monitoring.
 type sessionState struct {
-	locked, disconnected, sleeping bool
+	locked, disconnected, sleeping, displayOff bool
 }
 
 func (s sessionState) paused() bool {
-	return s.locked || s.disconnected || s.sleeping
+	return s.locked || s.disconnected || s.sleeping || s.displayOff
 }
 
 const (
@@ -19,6 +19,7 @@ const (
 	remoteDisconnect     = 4
 	sessionLock          = 7
 	sessionUnlock        = 8
+	powerSettingChange   = 0x8013
 	powerSuspend         = 4
 	powerResumeCritical  = 6
 	powerResume          = 7
@@ -45,6 +46,14 @@ func (s sessionState) next(message uint32, event uintptr) sessionState {
 		case powerResume, powerResumeCritical, powerResumeAutomatic:
 			s.sleeping = false
 		}
+	}
+	return s
+}
+
+// Windows reports off (0), on (1) or dim (2). Dimming still leaves a visible desktop.
+func (s sessionState) withDisplayPower(value uint32) sessionState {
+	if value <= 2 {
+		s.displayOff = value == 0
 	}
 	return s
 }

@@ -9,10 +9,10 @@ import (
 
 func TestOrbitSilhouette(t *testing.T) {
 	a := newCometAnimatorWithSeed(400, 120, 9)
-	a.comets = [cometCount]comet{{X: 220, Y: 60, VelocityX: 40, Radius: 7, TailLength: 170, Turn: .05, AgeSeconds: 5, LifeSeconds: 25, Color: ambientPalette[0]}}
+	a.comets = [cometCount]comet{{X: 220, Y: 60, VelocityX: 40, Radius: 7, TailLength: 170, Turn: .05, FadeIn: 2, FadeOut: 3, AgeSeconds: 5, LifeSeconds: 25, Color: ambientPalette[0]}}
 	p := a.tile.render(a, rect{0, 0, 400, 120})
-	if p[60*400+220] == 0 || p[60*400+205] != 0 || p[60*400+190] == 0 || p[60*400+240] != 0 {
-		t.Fatal("missing head, gap or trailing taper")
+	if p[60*400+220] != 0 || p[60*400+210] == 0 || p[52*400+226] == 0 || p[60*400+190] != 0 || p[60*400+240] != 0 {
+		t.Fatal("invalid ring, satellite or gap")
 	}
 	if p[69*400+100] == 0 || p[60*400+100] != 0 {
 		t.Fatal("trail did not follow the bend")
@@ -25,7 +25,7 @@ func TestRasterBounds(t *testing.T) {
 	ref := make([]uint32, 384*384)
 	for i := range 36 {
 		angle := float64(i) * math.Pi / 18
-		c := comet{X: 192.4, Y: 192.2, VelocityX: 36 * math.Cos(angle), VelocityY: 36 * math.Sin(angle), Turn: .058, Radius: 7, TailLength: 180, AgeSeconds: 5, LifeSeconds: 22, Color: ambientPalette[0]}
+		c := comet{X: 192.4, Y: 192.2, VelocityX: 36 * math.Cos(angle), VelocityY: 36 * math.Sin(angle), Turn: .058, Radius: 7, TailLength: 180, FadeIn: 2, FadeOut: 3, AgeSeconds: 5, LifeSeconds: 22, Color: ambientPalette[0]}
 		if i%2 == 0 {
 			c.Turn = -c.Turn
 		}
@@ -46,15 +46,17 @@ func TestRasterBounds(t *testing.T) {
 func litPixels(t *testing.T, a *cometAnimator) int {
 	count := 0
 	for _, c := range a.comets {
-		for _, p := range a.tile.render(a, cometBounds(c, a.width, a.height)) {
-			if p == 0 {
-				continue
+		a.pieces(cometBounds(c), func(b rect) {
+			for _, p := range a.tile.render(a, b) {
+				if p == 0 {
+					continue
+				}
+				if p>>16 > 64 || p>>8&255 > 64 || p&255 > 64 {
+					t.Fatalf("overbright pixel %#x", p)
+				}
+				count++
 			}
-			if p>>16 > 64 || p>>8&255 > 64 || p&255 > 64 {
-				t.Fatalf("overbright pixel %#x", p)
-			}
-			count++
-		}
+		})
 	}
 	return count
 }
@@ -80,7 +82,7 @@ func TestPixelBudget(t *testing.T) {
 func renderStep(a *cometAnimator) {
 	a.advance(66 * time.Millisecond)
 	for _, c := range a.comets {
-		a.tile.render(a, cometBounds(c, a.width, a.height))
+		a.pieces(cometBounds(c), func(b rect) { a.tile.render(a, b) })
 	}
 }
 
@@ -100,8 +102,11 @@ func BenchmarkRaster(b *testing.B) {
 
 // Run explicitly with go test -run TestHour -v -count=1 after setting OLED_LONG_TEST=1.
 func TestHour(t *testing.T) {
-	if os.Getenv("OLED_LONG_TEST") != "1" {
-		t.Skip("optional one-hour simulation")
+	duration := time.Hour
+	if os.Getenv("OLED_LONG_TEST") == "8" {
+		duration *= 8
+	} else if os.Getenv("OLED_LONG_TEST") != "1" {
+		t.Skip("optional one- or eight-hour simulation")
 	}
 	a := newCometAnimatorWithSeed(3440, 1440, 42)
 	initial := cap(a.tile.pixels)
@@ -111,31 +116,32 @@ func TestHour(t *testing.T) {
 	type exposure struct{ last, streak, visits int32 }
 	history := make([]exposure, 3440*1440)
 	var longest, most int32
-	for elapsed := time.Duration(0); elapsed < time.Hour; elapsed += 66 * time.Millisecond {
+	for elapsed := time.Duration(0); elapsed < duration; elapsed += 66 * time.Millisecond {
 		a.advance(66 * time.Millisecond)
 		n := 0
 		frame := int32(frames + 1)
 		for _, c := range a.comets {
-			b := cometBounds(c, a.width, a.height)
-			width := b.Right - b.Left
-			for i, rgb := range a.tile.render(a, b) {
-				if rgb == 0 {
-					continue
+			a.pieces(cometBounds(c), func(b rect) {
+				width := b.Right - b.Left
+				for i, rgb := range a.tile.render(a, b) {
+					if rgb == 0 {
+						continue
+					}
+					pixel := &history[(b.Top+int32(i)/width)*3440+b.Left+int32(i)%width]
+					if pixel.last == frame {
+						continue
+					}
+					if pixel.last != frame-1 {
+						pixel.streak = 0
+					}
+					pixel.last = frame
+					pixel.streak++
+					pixel.visits++
+					longest = max(longest, pixel.streak)
+					most = max(most, pixel.visits)
+					n++
 				}
-				pixel := &history[(b.Top+int32(i)/width)*3440+b.Left+int32(i)%width]
-				if pixel.last == frame {
-					continue
-				}
-				if pixel.last != frame-1 {
-					pixel.streak = 0
-				}
-				pixel.last = frame
-				pixel.streak++
-				pixel.visits++
-				longest = max(longest, pixel.streak)
-				most = max(most, pixel.visits)
-				n++
-			}
+			})
 		}
 		if n == 0 {
 			empty++
@@ -157,7 +163,53 @@ func TestHour(t *testing.T) {
 	}
 	t.Logf("%d frames, peak %d (%.5f%%), mean %.1f, %d blank, %d/189 cells visited", frames, peak, 100*float64(peak)/(a.width*a.height), float64(total)/float64(frames), empty, cells)
 	t.Logf("Longest continuous exposure %d frames, highest cumulative exposure %d frames", longest, most)
-	if peak > 12384 || initial != cap(a.tile.pixels) || cells < 160 {
+	if empty > 0 || peak > 12384 || initial != cap(a.tile.pixels) || cells < 160 {
 		t.Fatal("footprint, storage or movement regression")
 	}
+}
+
+func TestSeamsAudit(t *testing.T) {
+	const w, h = 3440, 1440
+	a := newCometAnimatorWithSeed(w, h, 42)
+	count := 0
+	for _, x := range []float64{.25, w / 2, w - .25} {
+		for _, y := range []float64{.25, h / 2, h - .25} {
+			if x == w/2 && y == h/2 {
+				continue
+			}
+			for i := range 16 {
+				theta := float64(i) * math.Pi / 8
+				for _, tail := range []float64{96, 115.2} {
+					c := comet{X: x, Y: y, VelocityX: 40 * math.Cos(theta), VelocityY: 40 * math.Sin(theta), Turn: .055, Radius: 7, TailLength: tail, FadeIn: 2, FadeOut: 3, AgeSeconds: 5, LifeSeconds: 30, Color: ambientPalette[0]}
+					a.comets = [4]comet{c}
+					b := cometBounds(c)
+					ref := map[int32]uint32{}
+					loop := func(b rect, compare bool) {
+						for i, v := range a.tile.render(a, b) {
+							if v == 0 {
+								continue
+							}
+							width := b.Right - b.Left
+							j := ((b.Top+int32(i)/width+h)%h)*w + (b.Left+int32(i)%width+w)%w
+							if compare {
+								if ref[j] != v {
+									t.Fatalf("mismatch %v", j)
+								}
+								delete(ref, j)
+							} else {
+								ref[j] = v
+							}
+						}
+					}
+					loop(b, false)
+					a.pieces(b, func(r rect) { loop(r, true) })
+					if len(ref) != 0 {
+						t.Fatal("missing pixels", len(ref))
+					}
+					count++
+				}
+			}
+		}
+	}
+	t.Log(count)
 }

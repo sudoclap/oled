@@ -23,7 +23,7 @@ func TestExitReadyEventName(t *testing.T) {
 }
 
 func TestWindowsProceduresAvailable(t *testing.T) {
-	for _, proc := range []*syscall.LazyProc{registerSession, unregisterSession, procDwmGetWindowAttribute, procShellNotifyIconW, procRegisterRawInputDevices, procCreateSolidBrush, regGetValue, systemParametersInfo, getSysColor, getDpiForWindow, getMetricsForDpi, destroyIcon} {
+	for _, proc := range []*syscall.LazyProc{registerPower, unregisterPower, readMemory, registerSession, unregisterSession, procDwmGetWindowAttribute, procShellNotifyIconW, procRegisterRawInputDevices, procCreateSolidBrush, regGetValue, systemParametersInfo, getSysColor, getDpiForWindow, getMetricsForDpi, destroyIcon} {
 		if err := proc.Find(); err != nil {
 			t.Fatal(err)
 		}
@@ -102,5 +102,26 @@ func TestNativePicker(t *testing.T) {
 	procSendMessageW.Call(state.picker, wmCommand, cancelButton, 0)
 	if state.picker != 0 || state.target.Monitor != 11 || canMonitor() {
 		t.Fatal("cancel changed monitoring")
+	}
+}
+
+func TestPowerNotification(t *testing.T) {
+	original := state
+	defer func() { state = original }()
+	state = appState{controls: controls{manualPause: true}}
+	handleDisplayPower(0)
+	setting := displayPowerSetting{ID: sessionDisplayStatus, Length: 3}
+	var pin runtime.Pinner
+	pin.Pin(&setting)
+	defer pin.Unpin()
+	handleDisplayPower(uintptr(unsafe.Pointer(&setting)))
+	if state.session.paused() {
+		t.Fatal("invalid notification accepted")
+	}
+	setting.Length = 4
+	handleDisplayPower(uintptr(unsafe.Pointer(&setting)))
+	runtime.KeepAlive(&setting)
+	if !state.session.displayOff || !state.controls.manualPause {
+		t.Fatal("incorrect pause state")
 	}
 }

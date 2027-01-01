@@ -16,7 +16,7 @@ Run this checklist on a Windows 11 PC with at least two displays. Automated Go t
 
 - [ ] Leave the selected OLED display unused for 120 seconds.
 - [ ] Confirm that the overlay covers only the selected display.
-- [ ] Confirm that the background is pure black and four comets follow gentle arcs. Check the gap between the teal head and its tapered trail.
+- [ ] Confirm that the background is pure black and four comets follow gentle arcs. Check the open ring, detached dot and three segmented trails. Watch for flicker or leftover marks at edges and corners.
 - [ ] Confirm that the tray tooltip changes to `OLED - Screensaver active`.
 - [ ] Confirm that the animation stays within the selected display at its native resolution and aspect ratio.
 
@@ -60,7 +60,7 @@ Record Windows build, monitor models, display topology, and any failures with th
 - [ ] Disconnect the target. Check Waiting for display while the picker is open. Reconnect and verify status.
 - [ ] Simulate a hook installation failure. Expect Monitoring paused and no repeating errors.
 - [ ] Check No is the default in both exit dialogs. Test a blocked helper launch and verify that closing the warning stops monitoring without a success message.
-- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.9-r2.txt` from the unpacked release directory.
+- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.9-r3.txt` from the unpacked release directory.
 
 ## Session and build checks
 
@@ -84,7 +84,7 @@ Record Windows build, monitor models, display topology, and any failures with th
 
 ## Display picker and resources
 
-- [ ] Check About for v0.1.9 (rev. 2) and file properties for 0.1.9.2.
+- [ ] Check About for v0.1.9 (rev. 3) and file properties for 0.1.9.3.
 - [ ] Move the picker between 100%, 150% and 200% displays. Check scrolling, arrow keys, Tab, Identify, Enter and Escape. Cancel must leave the saved choice intact.
 - [ ] Try foreground windows split 60/40, 50/50 and 40/60. Move the pointer before starting the overlay. Verify typing in an empty text editor on the other display.
 - [ ] Compare a minute each of monitoring, active animation and pause. Run `.\tools\Measure-OLED.ps1 -Seconds 60` from PowerShell on the other display. Repeat after 20 start and dismiss cycles. Compare private memory and handles after warm-up. Inspect GDI and USER objects separately in Task Manager.
@@ -99,9 +99,15 @@ The optional Windows checks workflow runs only when started manually. It tests a
 - [ ] Compare About, the menu and the tooltip after changing displays or disconnecting the target. Check that the two-minute description agrees with activation.
 - [ ] Repeat 20 theme and status changes. In Task Manager check USER and GDI counts after warm-up. Verify both exit paths.
 
-## Ambient Comets
+## Display power
 
-- [ ] Compare with v0.1.8 revision 2 at normal viewing distance. Check 3440 × 1440, then a 16:9 screen if available. Use the same panel settings for each comparison.
+- [ ] Run `powercfg /requests` before launch and during animation. Check that OLED adds no power request.
+- [ ] Leave the PC untouched. Verify normal display timeout and sleep under your existing plan. Wake the PC and check for a fresh countdown.
+- [ ] Repeat while manually paused. Confirm the tray still shows Paused.
+
+## Orbit Vector
+
+- [ ] Compare with v0.1.9 revision 2 at normal viewing distance. Check 3440 × 1440, then a 16:9 screen if available. Use the same panel settings for each comparison.
 - [ ] Let several comets fade and respawn. Check for flicker, rectangular edges, color changes at crossings and trails left behind after motion.
 - [ ] Start, dismiss, pause and resume repeatedly. Check typing on the other display, lock and unlock, then verify both exit paths.
 - [ ] Compare the PowerShell samples above against the previous build on the same PC.
@@ -109,6 +115,7 @@ The optional Windows checks workflow runs only when started manually. It tests a
 For an optional one-hour simulation and benchmarks run these commands in Git Bash with Go installed.
 
 ```bash
+# Set OLED_LONG_TEST=8 for the extended run.
 OLED_LONG_TEST=1 go test -run TestHour -v -count=1
 go test -run '^$' -bench 'Motion|Raster' -benchmem
 ```

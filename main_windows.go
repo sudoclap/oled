@@ -17,42 +17,43 @@ import (
 )
 
 type appState struct {
-	session            sessionState
-	sessionRegistered  bool
-	exiting            bool
-	controller         uintptr
-	overlay            uintptr
-	ready              bool
-	trayAdded          bool
-	theme              trayTheme
-	trayRecovery       trayRecovery
-	overlayOn          bool
-	picker             uintptr
-	identifyWindow     uintptr
-	identifyText       *uint16
-	keyboardHook       uintptr
-	controls           controls
-	guard              mouseGuard
-	notice             uintptr
-	noticeText         *uint16
-	restoreOverlay     bool
-	suppressedKeys     [256]bool
-	modifiers          modifierState
-	rawInputReady      bool
-	lastTargetInputMs  uint64
-	instance           uintptr
-	instanceMutex      uintptr
-	instanceMutexOwned bool
-	taskbarCreatedMsg  uint32
-	blackBrush         uintptr
-	identifyBrush      uintptr
-	target             monitorCandidate
-	lastCursor         point
-	cursorKnown        bool
-	previousCursor     uintptr
-	animation          *cometAnimator
-	rawBuffer          [128]byte
-	candidates         []monitorCandidate
+	session             sessionState
+	sessionRegistered   bool
+	displayNotification uintptr
+	exiting             bool
+	controller          uintptr
+	overlay             uintptr
+	ready               bool
+	trayAdded           bool
+	theme               trayTheme
+	trayRecovery        trayRecovery
+	overlayOn           bool
+	picker              uintptr
+	identifyWindow      uintptr
+	identifyText        *uint16
+	keyboardHook        uintptr
+	controls            controls
+	guard               mouseGuard
+	notice              uintptr
+	noticeText          *uint16
+	restoreOverlay      bool
+	suppressedKeys      [256]bool
+	modifiers           modifierState
+	rawInputReady       bool
+	lastTargetInputMs   uint64
+	instance            uintptr
+	instanceMutex       uintptr
+	instanceMutexOwned  bool
+	taskbarCreatedMsg   uint32
+	blackBrush          uintptr
+	identifyBrush       uintptr
+	target              monitorCandidate
+	lastCursor          point
+	cursorKnown         bool
+	previousCursor      uintptr
+	animation           *cometAnimator
+	rawBuffer           [128]byte
+	candidates          []monitorCandidate
 }
 
 var state appState
@@ -207,6 +208,8 @@ func main() {
 		return
 	}
 
+	// Optional. Lock and suspend handling also works without display events.
+	state.displayNotification, _, _ = registerPower.Call(controller, uintptr(unsafe.Pointer(&sessionDisplayStatus)), 0)
 	var message msg
 	for {
 		ret, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&message)), 0, 0, 0)
@@ -253,7 +256,13 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		}
 	case wmSessionChange, wmPowerBroadcast:
 		if hwnd == state.controller {
-			handleSessionEvent(message, wParam)
+			if message == wmPowerBroadcast && wParam == powerSettingChange {
+				if state.displayNotification != 0 {
+					handleDisplayPower(lParam)
+				}
+			} else {
+				handleSessionEvent(message, wParam)
+			}
 			if message == wmPowerBroadcast {
 				return 1
 			}
@@ -273,14 +282,12 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		}
 		if hwnd == state.overlay && wParam == timerAnimation && state.overlayOn {
 			if state.animation != nil {
-				dirty := state.animation.advance(time.Duration(animationIntervalMs) * time.Millisecond)
-				for i := range dirty {
-					region := &dirty[i]
-					if region.Right > region.Left && region.Bottom > region.Top {
-						procInvalidateRect.Call(hwnd, uintptr(unsafe.Pointer(region)), 0)
-					}
+				dirty := state.animation.tick(time.Now())
+				for _, area := range dirty {
+					state.animation.pieces(area, func(region rect) {
+						procInvalidateRect.Call(hwnd, uintptr(unsafe.Pointer(&region)), 0)
+					})
 				}
-				runtime.KeepAlive(dirty)
 			}
 			return 0
 		}

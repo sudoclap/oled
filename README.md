@@ -1,18 +1,22 @@
 ```text
- ____     _   _    ____      ___      ____    _          /\     _____
-/ ___|   | | | |  |  _ \    / _ \    / ___|  | |        /  \   |  __ \
-\___ \   | | | |  | | | |  | | | |  | |      | |       / /\ \  | |__) |
- ___) |  | |_| |  | |_| |  | |_| |  | |___   | |____  / ____ \  |  ___/
-|____/    \___/   |____/    \____/    \____|  |______  /_/    \_\ |_|
+ ████  █   █  ████    ███    ████  █       ███   ████
+█      █   █  █   █  █   █  █      █      █   █  █   █
+ ███   █   █  █   █  █   █  █      █      █████  ████
+    █  █   █  █   █  █   █  █      █      █   █  █
+████    ███   ████    ███    ████  █████  █   █  █
 ```
 
 # OLED
 
-*Still working? Your OLED doesn't have to.*
+*One screen takes a break. You keep working.*
 
-A lightweight screensaver for multi-monitor setups. Keep working on your other displays while four comets drift across your OLED. Look for the teal one from the tray icon.
+Pick one display. After two quiet minutes, four little comets take over. Keep using the rest of your desktop as usual.
 
-[Download for Windows 11 x64](https://github.com/sudoclap/oled/releases) · v0.1.9 (rev. 2) · [MIT](LICENSE)
+[Download for Windows 11 x64](https://github.com/sudoclap/oled/releases) · v0.1.9 (rev. 3) · [MIT](LICENSE)
+
+![Orbit comets wrap around one display while you type on another](docs/demo.gif)
+
+*Illustration with a shorter wait and larger, brighter comets.*
 
 ## Give your OLED a break
 
@@ -20,7 +24,7 @@ A lightweight screensaver for multi-monitor setups. Keep working on your other d
 2. Select a row and click **Identify**. If the marker lands on your OLED, click **Use display**. OLED remembers the screen when Windows provides a stable device path.
 3. Close the welcome message. Want a preview? Right-click the tray icon and choose **Start screensaver now**.
 
-After **two minutes** of inactivity on the selected screen, the comets appear. Move the mouse there to return, or press **Esc** if the active window is there. **Space** leaves the comets alone.
+Move the mouse there to return, or press **Esc** if the active window is there. **Space** leaves the comets alone.
 
 Already picked a screen? A four-second notice means OLED is running. Use **Change display...** in the tray to pick again. The numbers in the list belong to OLED and can differ from Windows Settings.
 
@@ -35,7 +39,7 @@ Right-click the Orbit Comet icon in the system tray. The ring follows your Windo
 
 To quit, choose **Exit OLED** or run the EXE again and select **Yes**. A short-lived copy checks that the main process has stopped. The confirmation closes after four seconds.
 
-Manual pause survives sleep and locking until you resume or quit. Use **Win + L** to lock Windows. The comets are terrible security guards.
+OLED leaves Windows sleep settings alone. Manual pause survives sleep and locking until you resume or quit. Use **Win + L** to lock Windows. The comets are terrible security guards.
 
 ## Small print
 

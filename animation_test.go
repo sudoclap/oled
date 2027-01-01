@@ -15,10 +15,10 @@ func TestCometAnimatorCreatesFourCometsInsideDisplay(t *testing.T) {
 		if c.X < 0 || c.X >= 3440 || c.Y < 0 || c.Y >= 1440 {
 			t.Fatalf("comet %d spawned outside display: %+v", i, c)
 		}
-		if c.LifeSeconds < 18 || c.LifeSeconds > 32 {
+		if c.LifeSeconds < 24 || c.LifeSeconds > 45 {
 			t.Fatalf("comet %d lifetime out of bounds: %.2f", i, c.LifeSeconds)
 		}
-		if c.TailLength < 110 || c.TailLength > 180 {
+		if c.TailLength < 69 || c.TailLength > 117 {
 			t.Fatalf("comet %d tail length out of bounds: %.2f", i, c.TailLength)
 		}
 		if c.Radius < 4.7 || c.Radius > 7 {
@@ -46,15 +46,15 @@ func TestCometSpawnPointsAreDistributed(t *testing.T) {
 }
 
 func TestCometBrightnessFadesInAndOut(t *testing.T) {
-	c := comet{AgeSeconds: 0, LifeSeconds: 12}
+	c := comet{AgeSeconds: 0, LifeSeconds: 12, FadeIn: 2, FadeOut: 3}
 	if got := c.brightness(); got != 0 {
 		t.Fatalf("new comet brightness = %.2f, want 0", got)
 	}
-	c.AgeSeconds = cometFadeIn
+	c.AgeSeconds = c.FadeIn
 	if got := c.brightness(); math.Abs(got-1) > 0.0001 {
 		t.Fatalf("brightness after fade-in = %.2f, want 1", got)
 	}
-	c.AgeSeconds = c.LifeSeconds - cometFadeOut/2
+	c.AgeSeconds = c.LifeSeconds - c.FadeOut/2
 	if got := c.brightness(); math.Abs(got-0.5) > 0.0001 {
 		t.Fatalf("brightness during fade-out = %.2f, want 0.5", got)
 	}
@@ -120,7 +120,7 @@ func TestCometRespawnInvalidatesOldAndNewLocations(t *testing.T) {
 	animator := newCometAnimatorWithSeed(1000, 700, 1234)
 	animator.comets[0] = comet{
 		X: 0.1, Y: 300, VelocityX: -20, VelocityY: 0,
-		AgeSeconds: 1, LifeSeconds: 10, TailLength: 40, Color: ambientPalette[0],
+		AgeSeconds: 9.99, LifeSeconds: 10, TailLength: 40, Color: ambientPalette[0],
 	}
 	regions := animator.advance(66 * time.Millisecond)
 	for _, index := range []int{0, 1} {
@@ -133,9 +133,16 @@ func TestCometRespawnInvalidatesOldAndNewLocations(t *testing.T) {
 
 func TestCometBoundsAreClippedToDisplay(t *testing.T) {
 	c := comet{X: 1, Y: 1, VelocityX: -20, VelocityY: -20, TailLength: 60}
-	bounds := cometBounds(c, 100, 80)
-	if bounds.Left < 0 || bounds.Top < 0 || bounds.Right > 100 || bounds.Bottom > 80 {
-		t.Fatalf("comet bounds were not clipped: %+v", bounds)
+	a := newCometAnimatorWithSeed(100, 80, 1)
+	n := 0
+	a.pieces(cometBounds(c), func(b rect) {
+		if b.Left < 0 || b.Top < 0 || b.Right > 100 || b.Bottom > 80 {
+			t.Fatal(b)
+		}
+		n++
+	})
+	if n != 4 {
+		t.Fatal(n)
 	}
 }
 func BenchmarkMotion(b *testing.B) {
@@ -157,6 +164,55 @@ func TestSignaturePersistsAcrossRespawns(t *testing.T) {
 				if c.Color == other.Color {
 					t.Fatal("duplicate color")
 				}
+			}
+		}
+	}
+}
+
+func TestTickLimitsDelayedFrames(t *testing.T) {
+	a := newCometAnimatorWithSeed(3440, 1440, 8)
+	if a.comets[0].brightness() != 1 {
+		t.Fatal("no immediate feedback")
+	}
+	start := time.Now()
+	a.lastTick = start
+	before := a.comets[0].AgeSeconds
+	a.tick(start.Add(time.Minute))
+	a.tick(start.Add(time.Minute + 30*time.Millisecond))
+	if got := a.comets[0].AgeSeconds - before; math.Abs(got-.155) > 1e-9 {
+		t.Fatalf("elapsed %.6f", got)
+	}
+}
+
+func TestCornerDamage(t *testing.T) {
+	const w, h = 3440, 1440
+	for _, dx := range []float64{-1, 1} {
+		for _, dy := range []float64{-1, 1} {
+			a := newCometAnimatorWithSeed(w, h, 99)
+			c := &a.comets[0]
+			c.X, c.Y = w/2+dx*(w/2-.3), h/2+dy*(h/2-.3)
+			c.VelocityX, c.VelocityY = 27*dx, 27*dy
+			old := cometBounds(*c)
+			dirty := a.advance(66 * time.Millisecond)
+			if c.X < 0 || c.X >= w || c.Y < 0 || c.Y >= h {
+				t.Fatal("head left display")
+			}
+			var regions []rect
+			a.pieces(dirty[0], func(r rect) {
+				if r.Right-r.Left > 180 || r.Bottom-r.Top > 180 {
+					t.Fatal("oversized repaint", r)
+				}
+				regions = append(regions, r)
+			})
+			for _, bounds := range []rect{old, cometBounds(*c)} {
+				a.pieces(bounds, func(b rect) {
+					for _, r := range regions {
+						if unionRects(r, b) == r {
+							return
+						}
+					}
+					t.Fatal("unpainted region", b)
+				})
 			}
 		}
 	}

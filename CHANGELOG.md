@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.9 (revision 3) — Motion, Power & Polish
+
+- Give the comets an open Orbit ring and three segmented trails. Carry them across edges and corners.
+- Show the teal comet immediately. Vary turns and fades, and limit jumps after delays.
+- Pause monitoring when Windows reports the session display off. Preserve manual pause across wake.
+- Add a short illustrated demo and tests for seam continuity, exposure and power transitions.
+
 ## v0.1.9 (revision 2) — Visual Polish & Stabilization
 
 - Match the tray ring to the Windows system theme. Keep the file icon unchanged and use teal if Windows gives no preference.

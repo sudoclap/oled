@@ -16,10 +16,12 @@ func (t *cometTile) render(a *cometAnimator, area rect) []uint32 {
 	pixels := t.pixels[:n]
 	clear(pixels)
 	for _, c := range a.comets {
-		bounds := cometBounds(c, a.width, a.height)
+		// Use the nearest image for this clipped tile.
+		c.X += math.Round((float64(area.Left+area.Right)/2-c.X)/a.width) * a.width
+		c.Y += math.Round((float64(area.Top+area.Bottom)/2-c.Y)/a.height) * a.height
+		bounds := cometBounds(c)
 		if rectIntersects(bounds, area) {
-			edge := min(c.X, c.Y, a.width-c.X, a.height-c.Y)
-			fade := c.brightness() * clamp(edge/(12*c.Radius), 0, 1)
+			fade := c.brightness()
 			drawComet(pixels, area, bounds, c, fade)
 		}
 	}
@@ -35,8 +37,13 @@ func drawComet(pixels []uint32, area, bounds rect, c comet, fade float64) {
 	speed := math.Hypot(c.VelocityX, c.VelocityY)
 	ux, uy := c.VelocityX/speed, c.VelocityY/speed
 	curvature := c.Turn / (2 * speed)
-	gap := 2.4 * c.Radius
-	radius2 := c.Radius * c.Radius
+
+	r, length := c.Radius, c.TailLength
+	lanes := [3]trailLane{
+		{0, segment{.27 * length, .63 * length, .78}, segment{.70 * length, length, .70}},
+		{.79 * r, segment{.24 * length, .49 * length, .59}, segment{.56 * length, .69 * length, .50}},
+		{-.79 * r, segment{.29 * length, .46 * length, .54}, segment{}},
+	}
 	// Clip each scanline to a strip around the arc's chord. This skips the
 	// empty corners of diagonal tiles. Horizontal trails already have short tiles.
 	slope := curvature * c.TailLength
@@ -55,26 +62,40 @@ func drawComet(pixels []uint32, area, bounds rect, c comet, fade float64) {
 		}
 		for x := start; x < end; x++ {
 			dx := float64(x) - c.X
-			distance2 := dx*dx + dy*dy
+			front := dx*ux + dy*uy
+			side := dy*ux - dx*uy
 			var light float64
-			if distance2 < 4*radius2 {
-				r := math.Sqrt(distance2) / c.Radius
-				light = .82*clamp((1-r)*4, 0, 1) + .18*(2-r)*(2-r)/4
+			if front >= -2*r {
+				if front > 2*r || math.Abs(side) > 2*r {
+					continue
+				}
+				// Open ring and one detached satellite. The gap faces the direction of travel.
+				u, v := .60*front-.80*side, .80*front+.60*side
+				distance := math.Sqrt(front*front + side*side)
+				width := .88 * r * (.37 - .125*front/r)
+				ring := clamp(width+.5-math.Abs(distance-1.38*r), 0, 1) * clamp(math.Abs(v)-.56*u+.5, 0, 1)
+				dot := clamp(.39*r+.5-math.Hypot(u-1.52*r, v), 0, 1)
+				light = max(.84*ring, dot)
 			} else {
-				back := -dx*ux - dy*uy
-				if back < gap-1 || back > c.TailLength {
+				back := -front
+				f := back / c.TailLength
+				offset := side - curvature*back*back
+				if math.Abs(offset) > 1.16*r || f > 1.02 || f < .20 {
 					continue
 				}
-				side := math.Abs(dy*ux - dx*uy - curvature*back*back)
-				remaining := min(1, (c.TailLength-back)/(c.TailLength-gap))
-				halfWidth := .35 + .44*c.Radius*remaining
-				if side >= halfWidth+.5 {
-					continue
+				// Sample the closest of the three parallel trails.
+				lane := 0
+				if offset > .395*r {
+					lane = 1
+				} else if offset < -.395*r {
+					lane = 2
 				}
-				if back < gap+halfWidth {
-					side = math.Hypot(side, gap+halfWidth-back)
-				}
-				light = .82 * remaining * clamp(halfWidth+.5-side, 0, 1) * clamp(back-gap+1, 0, 1)
+				line := lanes[lane]
+				edge := clamp(.17*r+.5-math.Abs(offset-line.offset), 0, 1)
+				light = edge * max(line.first.at(back), line.second.at(back)) * (1 - .63*f)
+			}
+			if light == 0 {
+				continue
 			}
 			v := light * fade
 			rgb := uint32(float64(c.Color.R)*v+.5)<<16 | uint32(float64(c.Color.G)*v+.5)<<8 | uint32(float64(c.Color.B)*v+.5)
@@ -82,4 +103,14 @@ func drawComet(pixels []uint32, area, bounds rect, c comet, fade float64) {
 			pixels[i] = max(pixels[i], rgb)
 		}
 	}
+}
+
+type trailLane struct {
+	offset        float64
+	first, second segment
+}
+type segment struct{ start, end, gain float64 }
+
+func (s segment) at(back float64) float64 {
+	return s.gain * clamp(min(back-s.start, s.end-back)+.5, 0, 1)
 }
