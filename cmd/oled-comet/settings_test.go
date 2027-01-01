@@ -106,3 +106,10 @@ func TestBannerPlacement(t *testing.T) {
 		}
 	}
 }
+
+func TestAutomaticLabelKeepsSavedKey(t *testing.T) {
+	p := defaults()
+	if p.Timeout != "adaptive" || timeouts[0].key != p.Timeout || timeouts[0].label != "Automatic (2–5 min)" {
+		t.Fatal("automatic option changed")
+	}
+}

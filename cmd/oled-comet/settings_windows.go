@@ -38,18 +38,18 @@ func option(menu, id uintptr, label string, checked bool) {
 func appendControls(menu uintptr) {
 	if canStartManually() {
 		if state.overlayOn {
-			appendTrayMenuItem(menu, mfString, menuDismiss, "Dismiss screensaver")
+			appendTrayMenuItem(menu, mfString, menuDismiss, "Dismiss")
 		} else {
-			appendTrayMenuItem(menu, mfString, menuStart, "Start screensaver now")
+			appendTrayMenuItem(menu, mfString, menuStart, "Start now")
 		}
 	}
 	if state.target.Monitor == 0 || state.picker != 0 || state.session.paused() {
 		return
 	}
 	if state.controls.manualPause || state.controls.failed {
-		appendTrayMenuItem(menu, mfString, menuResume, "Resume monitoring")
+		appendTrayMenuItem(menu, mfString, menuResume, "Resume")
 	} else if state.config.Timeout != "manual" {
-		if pause := subMenu(menu, "Pause monitoring"); pause != 0 {
+		if pause := subMenu(menu, "Pause"); pause != 0 {
 			appendTrayMenuItem(pause, 0, menuPause15, "15 minutes")
 			appendTrayMenuItem(pause, 0, menuPause30, "30 minutes")
 			appendTrayMenuItem(pause, 0, menuPause60, "1 hour")
@@ -126,6 +126,9 @@ func changeSettings(id uintptr) {
 	}
 	active := state.overlayOn
 	stopMonitoring()
+	if state.exiting {
+		return
+	}
 	state.idle.reset(tickNow())
 	if active {
 		startScreensaver(true)

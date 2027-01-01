@@ -84,6 +84,9 @@ func startMonitoring() {
 }
 
 func startTracking() bool {
+	if state.exiting {
+		return false
+	}
 	primeCursorBaseline()
 	if !state.rawInputReady && !registerRawInput() {
 		pauseMonitoring("Could not register mouse and keyboard input.", nil)
@@ -110,16 +113,32 @@ func stopMonitoring() {
 	closeNotice()
 	state.guard = mouseGuard{}
 	stopTracking()
+	// A complete stop cancels pending key releases, unlike ordinary dismissal.
+	clear(state.suppressedKeys[:])
 	hideOverlay()
-	removeKeyboardHook()
 }
 
-func beginExit() {
+// A failed removal leaves ownership uncertain. Stop processing input now,
+// then unwind the message loop so Windows can reclaim the process resources.
+func stopAfterCleanupFailure(resource string) {
 	if state.exiting {
 		return
 	}
+	state.cleanupFailure = resource
+	// Defer cleanup to the end of the message loop. Never recursively retry
+	// a failing API while its caller is unwinding.
+	state.exiting = true
+	procPostQuitMessage.Call(1)
+}
+
+func beginExit() {
+	if state.shutdownStarted {
+		return
+	}
+	state.shutdownStarted = true
 	state.exiting = true
 	closeShortcutDialog()
+	// Destroying the controller and exiting the process also releases its shortcut.
 	releaseHotkey(state.hotkey.id)
 	if state.controller != 0 {
 		procKillTimer.Call(state.controller, timerPause)

@@ -15,7 +15,6 @@ const (
 	errorInsufficientBuffer    = 122
 	displayConfigGetSourceName = 1
 	displayConfigGetTargetName = 2
-	monitorInfoFlagPrimary     = 1
 )
 
 var (
@@ -48,20 +47,21 @@ func enumerateActiveDisplays() ([]monitorCandidate, error) {
 		modes := make([]displayConfigModeInfo, modeCount)
 		pathCapacity, modeCapacity := pathCount, modeCount
 
-		var pathPointer, modePointer uintptr
+		// Keep typed pointers until the syscall. Windows expects nil at zero capacity.
+		var pathPointer *displayConfigPathInfo
+		var modePointer *displayConfigModeInfo
 		if len(paths) > 0 {
-			pathPointer = uintptr(unsafe.Pointer(&paths[0]))
+			pathPointer = &paths[0]
 		}
 		if len(modes) > 0 {
-			modePointer = uintptr(unsafe.Pointer(&modes[0]))
+			modePointer = &modes[0]
 		}
-
 		result, _, _ = procQueryDisplayConfig.Call(
 			qdcOnlyActivePaths,
 			uintptr(unsafe.Pointer(&pathCapacity)),
-			pathPointer,
+			uintptr(unsafe.Pointer(pathPointer)),
 			uintptr(unsafe.Pointer(&modeCapacity)),
-			modePointer,
+			uintptr(unsafe.Pointer(modePointer)),
 			0,
 		)
 		runtime.KeepAlive(paths)
@@ -118,17 +118,12 @@ func enumerateActiveDisplays() ([]monitorCandidate, error) {
 		width := geometry.Rect.Right - geometry.Rect.Left
 		height := geometry.Rect.Bottom - geometry.Rect.Top
 		candidates = append(candidates, monitorCandidate{
-			DeviceName:   deviceName,
 			FriendlyName: friendly,
-			DevicePath:   devicePath,
 			IdentityKey:  identity,
 			Rect:         geometry.Rect,
 			Monitor:      geometry.Monitor,
-			Primary:      geometry.Primary,
 			Width:        width,
 			Height:       height,
-			EDIDVendor:   target.EDIDManufacturerID,
-			EDIDProduct:  target.EDIDProductCodeID,
 		})
 	}
 
@@ -185,7 +180,6 @@ func collectMonitorGeometryProc(hMonitor, _ uintptr, _ uintptr, _ uintptr) uintp
 	monitorGeometryByName[name] = monitorGeometry{
 		Monitor: hMonitor,
 		Rect:    info.Monitor,
-		Primary: info.Flags&monitorInfoFlagPrimary != 0,
 	}
 	return 1
 }

@@ -7,7 +7,7 @@ Use the release published by sudoclap in the project repository. It runs as a re
 In Git Bash, open the extracted folder and run
 
 ```bash
-sha256sum -c SHA256SUMS-v0.1.11.txt
+sha256sum -c SHA256SUMS-v1.0.0.txt
 ```
 
 Compare the EXE digest with the one published separately by the maintainer, when available. A checksum inside the ZIP only checks consistency. The binary is unsigned.
@@ -20,7 +20,9 @@ Pausing stops input monitoring, the temporary keyboard hook and both idle and an
 
 The optional global shortcut stays registered with Windows while paused. It requires at least two of Ctrl, Alt and Shift with a letter, digit, F1–F11, Page Up, Page Down, Home or End. Alt combinations with F4 are excluded. Avoid Ctrl+Alt if your keyboard uses AltGr. An unavailable shortcut is reported. Other settings remain usable.
 
-The overlay provides no access control. Lock Windows when leaving your desk. OLED Comet stores a version, display identity, timeout, animation, fullscreen preference and any shortcut you explicitly save. An exit helper briefly runs the same EXE to verify that monitoring has stopped.
+The overlay provides no access control. Lock Windows when leaving your desk. OLED Comet stores a version, display identity, timeout, animation, fullscreen preference and any shortcut you explicitly save. Exit stops the controller directly. A second launch requests status from the running app and returns.
+
+If Windows declines to remove a hook, input registration or shortcut during use, Comet stops the controller and displays a short error notice. On a failed preferences write, it attempts to restore the old shortcut and reports if that combination has become unavailable.
 
 ## Fullscreen checks
 

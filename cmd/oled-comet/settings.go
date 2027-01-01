@@ -17,7 +17,7 @@ var timeouts = [...]struct {
 	key, label string
 	minutes    uint64
 }{
-	{"adaptive", "Adaptive", 0},
+	{"adaptive", "Automatic (2–5 min)", 0},
 	{"1", "1 minute", 1},
 	{"2", "2 minutes", 2},
 	{"5", "5 minutes", 5},

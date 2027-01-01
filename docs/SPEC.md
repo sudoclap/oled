@@ -1,5 +1,9 @@
 # OLED Comet — Technical Specification
 
+## Source map
+
+The [application](../cmd/oled-comet) is one Go package. Start with `main_windows.go` for the message loop, `controls_windows.go` for activation and `session_windows.go` for shutdown. Files ending in `_windows.go` call Windows APIs. The idle, display, shortcut and rendering rules have portable tests alongside the code.
+
 ## Target
 
 - Windows 11 x64.
@@ -91,20 +95,20 @@
 - Keep manual pause in memory, separate from session state. Stop automatic tracking during pause or display selection. A manual overlay temporarily tracks input for dismissal. Preserve a manual pause across display changes. Resume revalidates the target.
 - Recheck the chosen candidate before saving. Cancel leaves the file alone. Restore a previous overlay on cancellation if still eligible. Cancel on initial setup exits. Cancel without an available target leaves the tray waiting for a display.
 - Show the current display, resolution and state in the tray menu. Use the embedded Orbit Comet icons for monitoring, active, paused and unavailable states.
-- Offer Start or Dismiss, Pause or Resume, Change display, About OLED Comet and Exit OLED Comet according to state. Double-click opens About OLED Comet.
+- Offer Start now or Dismiss, Pause or Resume, Settings, Change display..., About and Exit according to state. Double-click opens About.
 - Read SystemUsesLightTheme on startup and refresh on Windows settings, contrast, theme, DPI and taskbar creation events. Use the window background color in contrast mode and solid teal when the preference is unknown. Custom accent colors may differ from this estimate.
 - Keep the file and picker icon separate from the four adaptive tray symbols. Request the taskbar's small icon size and fall back to system metrics when unavailable.
 - Restore the icon after Explorer restarts. If a shell update fails, try the alternate add or modify operation with the same ID, then retry once per second for ten ticks. Stop monitoring and show an error if recovery fails. Close after the dialog is dismissed. Initial registration failure goes directly to the error dialog.
 - No autostart entry is created. The controller runs only after the user launches the executable.
-- Both exit prompts default to No. Starting a second instance asks whether to close the existing instance. If accepted, wait on its Windows process handle and show success only after that process is signaled as terminated.
-- The tray `Exit OLED Comet` action asks for confirmation, starts a short-lived confirmation helper, and waits until the helper has opened a synchronization handle to the controller before requesting shutdown. The helper displays success only after the controller process exits.
-- The requester closes its success dialog after four seconds or on OK. If the timer cannot start, click OK to close it. If the tray helper cannot start, warn the user and shut down the controller after the warning is dismissed. If shutdown cannot be verified within 20 seconds, show an error and do not claim success.
+- Exit starts cleanup directly. No confirmation dialog or child process is needed. A failed controller window destruction explicitly ends the message loop.
+- A second launch posts a status request to the existing controller and returns. A four-second banner shows the current state without resetting the idle deadline. Repeated requests replace the banner. During setup the open picker is brought forward. While locked, status requests are ignored.
+- A close request dismisses the overlay. Unexpected destruction clears its handle before dismissal so the next start can recreate it. Failed input removal during use stops further processing and requests controller shutdown. A timed notice follows cleanup.
 - Shutdown removes the tray icon, stops controller/animation/identification timers, unregisters Raw Input, removes the temporary keyboard hook, hides and destroys overlay/selector/identification/controller windows, and releases GDI brushes.
 - The only persistent application file is `%LOCALAPPDATA%\OLED Comet\config.json` (user configuration directory fallback if LOCALAPPDATA is unavailable). A temporary `.config-*.tmp` file may exist during an update and is removed on normal completion; a forced process termination during a write may leave such a temporary file.
 
 ## Settings
 
-- Defaults are Adaptive, Orbit Comets, fullscreen awareness on and no shortcut. Fixed delays of 1, 2, 5, 10 and 15 minutes ignore activity elsewhere. Manual only disables the idle timer and Raw Input while hidden.
+- Defaults are Automatic (2–5 min), Orbit Comets, fullscreen awareness on and no shortcut. The stored timeout key remains `adaptive` for compatibility. Fixed delays of 1, 2, 5, 10 and 15 minutes ignore activity elsewhere. Manual only disables the idle timer and Raw Input while hidden.
 - Pause for 15, 30 or 60 minutes or indefinitely. Compare the deadline against GetTickCount64 after sleep. Expiry starts a fresh delay when eligible. Dismissal of a manual overlay preserves any remaining pause.
-- Register an optional global toggle via RegisterHotKey with MOD_NOREPEAT. Reserve a replacement before writing. Keep the old binding if registration or saving fails. Release on disable or shutdown. See [shortcut rules](SECURITY.md).
-- Changing displays preserves settings. Restoring defaults preserves the chosen display and any current pause. Earlier private builds use a different mutex and can run concurrently. Exit them first.
+- Register an optional global toggle via RegisterHotKey with MOD_NOREPEAT. Reserve a replacement before writing. Keep the old binding on a registration conflict. On a save failure release the replacement and attempt to restore the previous binding. Report any rollback failure. Release on disable or shutdown. See [shortcut rules](../SECURITY.md).
+- Changing displays preserves settings. Restoring defaults preserves the chosen display and any current pause. v0.1.11 shares the application identity and configuration with v1.0.0. Builds through v0.1.10 used a different mutex and directory. Exit previous builds before upgrading.

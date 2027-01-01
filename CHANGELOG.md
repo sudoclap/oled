@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.0.0 — First public release
+
+- Label the default timeout Automatic (2–5 min) and shorten tray commands.
+- Exit directly from the tray. Running the EXE again requests the current status.
+- Keep using the display and preferences saved by v0.1.11. Exit any earlier build before upgrading.
+- Recover when the screensaver window closes unexpectedly.
+- Check Windows input and shortcut cleanup. Stop the controller on an unresolved removal error.
+- Restore the previous shortcut after a failed save when Windows allows it.
+- Skip unnecessary window queries for media and navigation keys.
+- Group the Go source, tests and embedded Windows resources under `cmd/oled-comet`.
+
 ## v0.1.11 — OLED Comet
 
 - Rename the executable and isolate settings from earlier private builds. Pick a display once on upgrade.

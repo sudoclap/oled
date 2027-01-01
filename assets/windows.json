@@ -1,18 +1,18 @@
 {
   "RT_GROUP_ICON": {
-    "#101": {"0000": "orbit.ico"},
-    "#111": {"0000": "dark-monitoring.ico"},
-    "#112": {"0000": "dark-active.ico"},
-    "#113": {"0000": "dark-paused.ico"},
-    "#114": {"0000": "dark-unavailable.ico"},
-    "#121": {"0000": "light-monitoring.ico"},
-    "#122": {"0000": "light-active.ico"},
-    "#123": {"0000": "light-paused.ico"},
-    "#124": {"0000": "light-unavailable.ico"},
-    "#131": {"0000": "monitoring.ico"},
-    "#132": {"0000": "active.ico"},
-    "#133": {"0000": "paused.ico"},
-    "#134": {"0000": "unavailable.ico"}
+    "#101": {"0000": "icons/orbit.ico"},
+    "#111": {"0000": "icons/dark-monitoring.ico"},
+    "#112": {"0000": "icons/dark-active.ico"},
+    "#113": {"0000": "icons/dark-paused.ico"},
+    "#114": {"0000": "icons/dark-unavailable.ico"},
+    "#121": {"0000": "icons/light-monitoring.ico"},
+    "#122": {"0000": "icons/light-active.ico"},
+    "#123": {"0000": "icons/light-paused.ico"},
+    "#124": {"0000": "icons/light-unavailable.ico"},
+    "#131": {"0000": "icons/monitoring.ico"},
+    "#132": {"0000": "icons/active.ico"},
+    "#133": {"0000": "icons/paused.ico"},
+    "#134": {"0000": "icons/unavailable.ico"}
   },
   "RT_VERSION": {
     "#1": {"0000": {"info": {"0409": {
@@ -20,7 +20,7 @@
       "FileDescription":"OLED Comet Screensaver",
       "OriginalFilename":"OLED-Comet.exe",
       "InternalName":"OLED Comet",
-      "LegalCopyright":"© 2026 sudoclap"
+      "LegalCopyright":"© 2026–2027 sudoclap"
     }}}}
   }
 }

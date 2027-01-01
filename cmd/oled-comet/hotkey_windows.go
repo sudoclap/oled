@@ -28,14 +28,16 @@ type hotkeyState struct {
 	pending shortcut
 }
 
-func releaseHotkey(id uintptr) {
-	if id != 0 {
-		unregisterShortcut.Call(state.controller, id)
+func releaseHotkey(id uintptr) bool {
+	if id == 0 {
+		return true
 	}
+	ok, _, _ := unregisterShortcut.Call(state.controller, id)
+	return ok != 0
 }
 
-// Reserve the replacement first. A conflict or failed disk write leaves the
-// current binding intact. Alternate IDs distinguish queued notifications.
+// Reserve the replacement before releasing the current binding.
+// Alternate IDs distinguish queued notifications.
 func reserveShortcut(text string) (uintptr, shortcut, error) {
 	if text == "" {
 		return 0, shortcut{}, nil
@@ -85,20 +87,42 @@ func savePreferences(p preferences) bool {
 			return false
 		}
 	}
+	old := state.hotkey.active.label()
+	if rebind && !releaseHotkey(state.hotkey.id) {
+		releaseHotkey(id)
+		stopAfterCleanupFailure("the previous keyboard shortcut")
+		return false
+	}
 	next := state.config
 	next.preferences = p
 	if changed {
 		if err := saveAppConfig(next); err != nil {
-			releaseHotkey(id)
+			if rebind && !rollbackShortcut(id, old) {
+				return false
+			}
 			showError("Could not save settings. Your previous settings are still active.", err)
 			return false
 		}
 	}
 	if rebind {
-		releaseHotkey(state.hotkey.id)
 		state.hotkey.id, state.hotkey.active = id, key
 	}
 	state.config = next
+	return true
+}
+
+// Roll back both registrations if the preferences file cannot be replaced.
+func rollbackShortcut(id uintptr, old string) bool {
+	if !releaseHotkey(id) {
+		stopAfterCleanupFailure("the new keyboard shortcut")
+		return false
+	}
+	restored, previous, err := reserveShortcut(old)
+	state.hotkey.id, state.hotkey.active = restored, previous
+	if err != nil {
+		showError("Settings were not saved and the old shortcut is unavailable. Choose another shortcut in Settings.", err)
+		return false
+	}
 	return true
 }
 
@@ -116,6 +140,9 @@ func openShortcutDialog() {
 	state.hotkey.dialog = hwnd
 	state.hotkey.pending = shortcut{}
 	stopMonitoring()
+	if state.exiting {
+		return
+	}
 	updateTrayStatus()
 	procShowWindow.Call(hwnd, 5)
 	procSetForegroundWindow.Call(hwnd)

@@ -23,6 +23,9 @@ func changeDisplay() {
 	state.candidates = candidates
 	state.restoreOverlay = state.overlayOn
 	stopMonitoring()
+	if state.exiting {
+		return
+	}
 	if !showDisplayPicker() {
 		cancelPicker()
 		showError("Could not open the display picker.", nil)

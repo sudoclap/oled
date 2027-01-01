@@ -12,17 +12,17 @@ Each group uses the same order of monitoring, active, paused and unavailable. Th
 
 ## Updating the artwork or version
 
-Edit the root VERSION and REVISION files for the About dialog and build output. Refresh the resource object when changing versions or artwork. Run the following in Git Bash from the project root using Go and the Go bin directory on PATH.
+Edit VERSION and REVISION in cmd/oled-comet for the About dialog and build output. Refresh the resource object when changing versions or artwork. Run the following in Git Bash from the project root using Go and the Go bin directory on PATH.
 
 ```bash
 # Only after artwork changes, with Node, Inkscape and ImageMagick 6 (convert) on PATH
-node assets/icons.mjs
+node tools/icons.mjs
 
 # After artwork or version changes
 go install github.com/tc-hib/go-winres@v0.3.3
-version=$(tr -d '\r\n' < VERSION)
-revision=$(tr -d '\r\n' < REVISION)
-go-winres make --arch amd64 --in assets/windows.json --file-version "$version.$revision" --product-version "$version"
+version=$(tr -d '\r\n' < cmd/oled-comet/VERSION)
+revision=$(tr -d '\r\n' < cmd/oled-comet/REVISION)
+go-winres make --arch amd64 --in assets/windows.json --out cmd/oled-comet/rsrc --file-version "$version.$revision" --product-version "$version"
 ```
 
-The tool is build-only. Check the version in Windows file properties and commit the regenerated ICO files and rsrc_windows_amd64.syso with the source. Keep the resource groups in sync with status.go and windows.json.
+The tool is build-only. Check the version in Windows file properties and commit the regenerated ICO files and cmd/oled-comet/rsrc_windows_amd64.syso with the source. Keep the resource groups in sync with status.go and windows.json.

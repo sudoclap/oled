@@ -72,23 +72,17 @@ type displayConfigTargetDeviceName struct {
 }
 
 type monitorCandidate struct {
-	DeviceName   string
 	FriendlyName string
-	DevicePath   string
 	IdentityKey  string
 	Rect         rect
 	Monitor      uintptr
-	Primary      bool
 	Width        int32
 	Height       int32
-	EDIDVendor   uint16
-	EDIDProduct  uint16
 }
 
 type monitorGeometry struct {
 	Monitor uintptr
 	Rect    rect
-	Primary bool
 }
 
 func monitorIdentityKey(devicePath, gdiName string, vendor, product uint16) string {

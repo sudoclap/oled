@@ -139,13 +139,13 @@ func lowLevelKeyboardProc(code int32, wParam uintptr, keyboard *lowLevelKeyboard
 		defer state.modifiers.update(vk, false)
 	}
 
-	action := keyboardPass
-	if state.overlayOn && !state.hotkey.active.matches(vk, state.modifiers) {
-		action = decideTargetKeyboardAction(vk, keyboardContext{
-			overlay: true, targetForeground: foregroundInputTargetsDisplay(),
-			alt: state.modifiers.alt(), ctrl: state.modifiers.ctrl(), win: state.modifiers.win(),
-		})
+	// Pass navigation, media keys and the configured toggle without a DWM query.
+	if !state.overlayOn || isMediaKey(vk) ||
+		isSystemNavigationKey(vk, state.modifiers.alt(), state.modifiers.ctrl(), state.modifiers.win()) ||
+		state.hotkey.active.matches(vk, state.modifiers) {
+		return callNextKeyboardHook(code, wParam, uintptr(unsafe.Pointer(keyboard)))
 	}
+	action := decideTargetKeyboardAction(vk, keyboardContext{overlay: true, targetForeground: foregroundInputTargetsDisplay()})
 	switch action {
 	case keyboardWake:
 		if keyDown {
@@ -194,8 +194,11 @@ func installKeyboardHook() bool {
 
 func removeKeyboardHook() {
 	if state.keyboardHook != 0 {
-		procUnhookWindowsHookEx.Call(state.keyboardHook)
-		state.keyboardHook = 0
+		if ok, _, _ := procUnhookWindowsHookEx.Call(state.keyboardHook); ok != 0 {
+			state.keyboardHook = 0
+		} else {
+			stopAfterCleanupFailure("the keyboard hook")
+		}
 	}
 	state.suppressedKeys = [256]bool{}
 	state.modifiers = modifierState{}
@@ -246,11 +249,15 @@ func unregisterRawInput() {
 		{UsagePage: rawInputDevicePage, Usage: rawInputUsageMouse, Flags: ridevRemove, Target: 0},
 		{UsagePage: rawInputDevicePage, Usage: rawInputUsageKeyboard, Flags: ridevRemove, Target: 0},
 	}
-	procRegisterRawInputDevices.Call(
+	ok, _, _ := procRegisterRawInputDevices.Call(
 		uintptr(unsafe.Pointer(&devices[0])),
 		uintptr(len(devices)),
 		unsafe.Sizeof(devices[0]),
 	)
 	runtime.KeepAlive(&devices)
+	if ok == 0 {
+		stopAfterCleanupFailure("mouse and keyboard input")
+		return
+	}
 	state.rawInputReady = false
 }

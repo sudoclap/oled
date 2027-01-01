@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -35,6 +36,7 @@ func canMonitor() bool {
 }
 
 func dismissScreensaver() {
+	closeNotice()
 	state.idle.reset(tickNow())
 	hideOverlay()
 	if !canMonitor() {
@@ -83,12 +85,28 @@ func showAbout() {
 	showDialog("About "+appName, text, mbOK|mbIconInfo|mbSetForeground)
 }
 
-// Use a non-activating window. A timed message box could steal typing
-// focus or close a different dialog from the same thread.
-func showStartupNotice() {
-	if !canStartManually() {
+// Use one non-activating banner. Repeated launches replace it instead of
+// nesting dialogs or changing the idle deadline.
+func showRunningStatus() {
+	if state.exiting || state.session.paused() {
 		return
 	}
+	if state.picker != 0 {
+		procSetForegroundWindow.Call(state.picker)
+		return
+	}
+	if state.hotkey.dialog != 0 {
+		procSetForegroundWindow.Call(state.hotkey.dialog)
+		return
+	}
+	if !state.ready {
+		return
+	}
+	if state.target.Monitor == 0 {
+		showInfo("Waiting for display. Choose Change display... from the tray.")
+		return
+	}
+	closeNotice()
 	width, height := min(state.target.Width, int32(490)), int32(100)
 	x := state.target.Rect.Left + (state.target.Width-width)/2
 	y := state.target.Rect.Top + 28
@@ -102,12 +120,21 @@ func showStartupNotice() {
 		return
 	}
 	state.notice = hwnd
-	state.noticeText, _ = syscall.UTF16PtrFromString("OLED Comet is running  ·  " + displaySummary() + "\n" + state.config.description() + "\nRight-click the tray icon for controls")
+	state.noticeText, _ = syscall.UTF16PtrFromString(statusNoticeText())
 	if timer, _, _ := procSetTimer.Call(hwnd, timerNotice, 4000, 0); timer == 0 {
 		closeNotice()
 		return
 	}
 	showBanner(hwnd, state.target.Rect, 490, 112, true)
+}
+
+func statusNoticeText() string {
+	status := currentStatus().label
+	details := state.config.description()
+	if details == status {
+		details = "Choose Start now from the tray."
+	}
+	return appName + "  ·  " + status + "\n" + displaySummary() + "\n" + details
 }
 
 func closeNotice() {
@@ -117,4 +144,55 @@ func closeNotice() {
 		state.notice = 0
 		state.noticeText = nil
 	}
+}
+
+const timerPause = 6
+
+// The pause deadline is separate from monitoring. Locking the session or
+// manually showing the saver must not cancel the user's pause.
+func pauseFor(minutes uint64) {
+	if !canStartManually() {
+		return
+	}
+	until := uint64(0)
+	if minutes != 0 {
+		delay := minutes * 60000
+		until = tickNow() + delay
+		if id, _, err := procSetTimer.Call(state.controller, timerPause, uintptr(delay), 0); id == 0 {
+			showError("Could not schedule a pause.", err)
+			return
+		}
+	}
+	state.controls.manualPause = true
+	state.controls.pauseUntil = until
+	stopMonitoring()
+	updateTrayStatus()
+}
+
+func resumeMonitoring() {
+	procKillTimer.Call(state.controller, timerPause)
+	state.controls.manualPause = false
+	state.controls.pauseUntil = 0
+	handleDisplayChange()
+}
+
+func expirePause() {
+	now := tickNow()
+	if !state.controls.expire(now) {
+		return
+	}
+	procKillTimer.Call(state.controller, timerPause)
+	if !state.overlayOn {
+		state.idle.reset(now)
+		startMonitoring()
+	}
+	updateTrayStatus()
+}
+
+func pauseLabel() string {
+	until := state.controls.pauseUntil
+	if now := tickNow(); until > now {
+		return "Paused until " + time.Now().Add(time.Duration(until-now)*time.Millisecond).Format("15:04")
+	}
+	return "Paused"
 }

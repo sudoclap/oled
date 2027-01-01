@@ -12,7 +12,7 @@ func pauseMonitoring(message string, err error) {
 	state.controls.failed = true
 	stopMonitoring()
 	updateTrayStatus()
-	showError(message+" Choose Resume monitoring to retry.", err)
+	showError(message+" Choose Resume to retry.", err)
 }
 
 func showOverlay() {
@@ -68,7 +68,6 @@ func showOverlay() {
 	}
 	if state.animation != nil {
 		if timer, _, timerErr := procSetTimer.Call(state.overlay, timerAnimation, uintptr(animationIntervalMs), 0); timer == 0 {
-			hideOverlay()
 			pauseMonitoring("Could not start the OLED Comet ambient animation timer.", timerErr)
 			return
 		}
@@ -116,10 +115,12 @@ func drawComets(hdc uintptr, a *cometAnimator) {
 
 func hideOverlay() {
 	state.guard = mouseGuard{}
-	if state.overlayOn && state.overlay != 0 {
+	if state.overlayOn {
 		state.overlayOn = false
-		procKillTimer.Call(state.overlay, timerAnimation)
-		procShowWindow.Call(state.overlay, swHide)
+		if state.overlay != 0 {
+			procKillTimer.Call(state.overlay, timerAnimation)
+			procShowWindow.Call(state.overlay, swHide)
+		}
 		updateTrayStatus()
 		if state.previousCursor != 0 {
 			if cursorOnDisplay(state.target.Rect) {
@@ -129,7 +130,7 @@ func hideOverlay() {
 		}
 	}
 	state.animation = nil
-	if !hasSuppressedKeys() {
+	if state.exiting || !hasSuppressedKeys() {
 		removeKeyboardHook()
 	}
 }

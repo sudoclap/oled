@@ -92,7 +92,7 @@ func createPicker() bool {
 	state.picker = hwnd
 	selected := 0
 	for i, d := range state.candidates {
-		if d.IdentityKey == state.target.IdentityKey && d.IdentityKey != "" {
+		if sameDisplay(d, state.target) && d.IdentityKey != "" {
 			selected = i
 		}
 		row := fmt.Sprintf("%d   ·   %d × %d     %.36s", i+1, d.Rect.Right-d.Rect.Left, d.Rect.Bottom-d.Rect.Top, d.FriendlyName)

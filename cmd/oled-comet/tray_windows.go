@@ -80,12 +80,12 @@ func activateMonitoringUX(firstChoice bool) {
 	}
 
 	if !firstChoice {
-		showStartupNotice()
+		showRunningStatus()
 		return
 	}
 	details := "Idle timeout: " + state.config.description() + "."
 	if state.config.Timeout == "manual" {
-		details = "Manual only. Choose Start screensaver now from the tray."
+		details = "Manual only. Choose Start now from the tray."
 	} else if state.config.RespectFullscreen {
 		details += "\nFullscreen on this display delays automatic starts."
 	}
@@ -207,10 +207,6 @@ func showTrayMenu() {
 	if state.menuOpen {
 		return
 	}
-	if state.hotkey.dialog != 0 {
-		procSetForegroundWindow.Call(state.hotkey.dialog)
-		return
-	}
 	state.menuOpen = true
 	defer func() { state.menuOpen = false }()
 	if !state.trayAdded || state.controller == 0 || state.exiting {
@@ -225,11 +221,14 @@ func showTrayMenu() {
 	appendTrayMenuItem(menu, mfString|mfGray, 0, displaySummary())
 	appendTrayMenuItem(menu, mfString|mfGray, 0, currentStatus().label)
 	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
-	appendControls(menu)
-	appendTrayMenuItem(menu, mfString, menuChange, "Change display...")
-	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
-	appendTrayMenuItem(menu, mfString, menuAbout, "About "+appName)
-	appendTrayMenuItem(menu, mfString, menuExit, "Exit "+appName)
+	// The shortcut picker owns settings until it closes. Exit stays available.
+	if state.hotkey.dialog == 0 {
+		appendControls(menu)
+		appendTrayMenuItem(menu, mfString, menuChange, "Change display...")
+		procAppendMenuW.Call(menu, mfSeparator, 0, 0)
+		appendTrayMenuItem(menu, mfString, menuAbout, "About")
+	}
+	appendTrayMenuItem(menu, mfString, menuExit, "Exit")
 
 	var cursor point
 	if ok, _, _ := procGetCursorPosForMenu.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
@@ -251,7 +250,7 @@ func showTrayMenu() {
 	if foreground, _, _ := procGetForegroundWindow.Call(); foreground == state.controller && previous != 0 {
 		procSetForegroundWindow.Call(previous)
 	}
-	if state.exiting || state.session.paused() {
+	if state.exiting || (state.session.paused() && selected != menuExit) {
 		return
 	}
 	switch uint32(selected) {
@@ -274,7 +273,7 @@ func showTrayMenu() {
 	case menuAbout:
 		showAbout()
 	case menuExit:
-		requestExitFromTray()
+		requestQuit()
 	default:
 		if selected != 0 {
 			changeSettings(selected)

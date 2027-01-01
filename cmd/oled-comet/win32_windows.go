@@ -45,6 +45,7 @@ const (
 	wmAppDismissOverlay = 0x8001
 	wmAppReleaseHook    = 0x8002
 	wmAppTray           = 0x8014
+	wmAppStatus         = 0x8015
 	whKeyboardLL        = 13
 
 	idcArrow = 32512
@@ -53,7 +54,6 @@ const (
 	mbIconError     = 0x00000010
 	mbIconInfo      = 0x00000040
 	mbIconQuestion  = 0x00000020
-	mbTopmost       = 0x40000
 	mbDefaultNo     = 0x100
 	mbYesNo         = 0x00000004
 	mbSetForeground = 0x00010000
@@ -65,8 +65,8 @@ const (
 	timerTrayRestore = 4
 	identifyDuration = 1_800
 
-	dtCenter    = 0x00000001
-	dtVCenter   = 0x00000004
+	dtCenter = 0x00000001
+
 	dtWordBreak = 0x00000010
 	transparent = 1
 	csHRedraw   = 0x0002

@@ -41,11 +41,11 @@ Run this checklist on a Windows 11 PC with at least two displays. Automated Go t
 
 ## Tray and lifecycle
 
-- [ ] Right-click the tray icon; verify status, selected display, **About OLED Comet**, and **Exit OLED Comet**.
-- [ ] Choose **Exit OLED Comet**, select **No**, and confirm that monitoring continues.
-- [ ] Choose **Exit OLED Comet**, select **Yes**, and confirm that the success message appears only after the controller exits.
-- [ ] Test both manual dismissal and automatic closure after four seconds with focus elsewhere. Then run `Get-Process -Name OLED-Comet -ErrorAction SilentlyContinue`; expect no output.
-- [ ] Start OLED Comet again, then launch the EXE a second time. Choose **No** and verify that the original instance remains active. Repeat and choose **Yes**; verify the confirmed shutdown.
+- [ ] Right-click the tray icon. Check the selected display, status, About and Exit. Check Settings → Idle timeout → Automatic (2–5 min).
+- [ ] Run the EXE again while monitoring, paused and active. Expect one four-second status banner on the selected display. The original controller PID and mode must stay unchanged. Repeat rapidly and check for one tray icon.
+- [ ] Launch again with the display or shortcut picker open. The existing picker should come forward.
+- [ ] Choose Exit while monitoring, paused and active. Repeat with the shortcut dialog open. Expect immediate shutdown without a confirmation, second process or success notice.
+- [ ] In PowerShell run `Get-Process -Name OLED-Comet -ErrorAction SilentlyContinue` after Exit. Expect no output. Restart and verify that the saved shortcut is available.
 - [ ] Restart Windows Explorer from Task Manager and confirm that the OLED Comet tray icon returns.
 - [ ] Disconnect and reconnect the selected monitor; confirm that OLED Comet re-identifies the monitor or asks for a new selection rather than silently choosing another display.
 
@@ -58,7 +58,7 @@ Run this checklist on a Windows 11 PC with at least two displays. Automated Go t
 
 Record Windows build, monitor models, display topology, and any failures with the test results.
 
-## v0.1.6 regression checks
+## Display and input regressions
 
 - [ ] Maximize a window on each monitor in turn. With the pointer on a different monitor, verify that keyboard routing follows the window. Repeat with mixed DPI and negative display coordinates.
 - [ ] Split a window evenly across the boundary and check pointer-based attribution. Repeat with 60% on one screen.
@@ -66,45 +66,44 @@ Record Windows build, monitor models, display topology, and any failures with th
 - [ ] Switch from Extend to Duplicate during monitoring and while covered. Verify that no mirrored overlay remains.
 - [ ] Disconnect the target. Check Waiting for display while the picker is open. Reconnect and verify status.
 - [ ] Simulate a hook installation failure. Expect Monitoring paused and no repeating errors.
-- [ ] Check No is the default in both exit dialogs. Test a blocked helper launch and verify that closing the warning stops monitoring without a success message.
-- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.11.txt` from the unpacked release directory.
+- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v1.0.0.txt` from the unpacked release directory.
 
 ## Session and build checks
 
 - [ ] Run the tests on Windows x64. Verify system procedures resolve and that the lock test clears transient input state.
-- [ ] Lock Windows while monitoring, then while the comets are visible. Unlock and verify a fresh adaptive delay both times.
+- [ ] Lock Windows while monitoring, then while the comets are visible. Unlock and verify a fresh automatic delay both times.
 - [ ] Lock, sleep, wake and unlock in that order. The session must remain paused until unlocked. Repeat after switching users and with an external display unplugged during sleep.
 - [ ] Confirm Escape and Space work normally on each other display before and after resume. Check that holding Space during a transition leaves no stuck keys.
-- [ ] Run repeated start, sleep, resume and exit cycles. Check CPU, private memory and GDI handles in Task Manager. Check for leftover processes after both exit paths.
-- [ ] In a test profile, confirm a valid v0.1.6 choice is reused. Oversized and malformed files should be rejected without rewriting them.
+- [ ] Run repeated start, sleep, resume and exit cycles. Check CPU, private memory and GDI handles in Task Manager. Check for leftover processes after tray exit and restart.
+- [ ] In a test profile, confirm a unique v0.1.11 display path and settings are reused. Oversized and malformed files should be rejected without rewriting them.
 - [ ] Observe the running application with a process network monitor, separately from the build tools. Expect no app network traffic.
 
 ## Tray controls
 
 - [ ] Launch with a saved display while typing elsewhere. The notice must take no focus and disappear after four seconds.
 - [ ] Start now with the tray on the OLED. The menu release must leave the comets visible. Move deliberately to dismiss. Repeat with the tray on a different monitor.
-- [ ] Use Dismiss from another screen. Confirm a fresh adaptive delay.
-- [ ] Select Pause monitoring → Until resumed while active. Wait more than two minutes, lock and unlock. Confirm Paused until Resume. Verify a fresh adaptive delay after Resume.
+- [ ] Use Dismiss from another screen. Confirm a fresh automatic delay.
+- [ ] Select Pause → Until resumed while active. Wait more than two minutes, lock and unlock. Confirm Paused until Resume. Verify a fresh automatic delay after Resume.
 - [ ] Open Change display, Identify a different screen, then Cancel. Check that config.json and target are unchanged. Repeat with Use display and verify the new selection after restart. Restore your usual target.
 - [ ] Check pause across a display change. Test Cancel on initial setup and while waiting for a missing display.
 - [ ] Check the four tray icons on light and dark desktops at 100% and 150%. Test repeated transitions for leaked GDI or USER objects.
 
 ## Display picker and resources
 
-- [ ] Check About for v0.1.11 (rev. 1) and file properties for 0.1.11.1.
+- [ ] Check About for v1.0.0 (rev. 2) and file properties for 1.0.0.2.
 - [ ] Move the picker between 100%, 150% and 200% displays. Check scrolling, arrow keys, Tab, Identify, Enter and Escape. Cancel must leave the saved choice intact.
 - [ ] Try foreground windows split 60/40, 50/50 and 40/60. Move the pointer before starting the overlay. Verify typing in an empty text editor on the other display.
-- [ ] Compare a minute each of monitoring, active animation and pause. Run `.\tools\Measure-OLED-Comet.ps1 -Seconds 60` from PowerShell on the other display. Repeat after 20 start and dismiss cycles. Compare private memory and handles after warm-up. Inspect GDI and USER objects separately in Task Manager.
+- [ ] Compare a minute each of monitoring, active animation and pause. Run `.\tools\Measure-OLED-Comet.ps1 -Seconds 60` from PowerShell on the other display. Repeat after 100 start and dismiss cycles in each mode. Compare private memory and handles after warm-up. Inspect GDI and USER objects separately in Task Manager.
 
 The optional Windows checks workflow runs only when started manually. It tests a hidden picker with 12 simulated entries, builds and verifies metadata. It does not publish artifacts or exercise real monitors.
 
-## Adaptive tray icons
+## Theme-aware tray icons
 
 - [ ] With OLED Comet running, switch Windows from Light to Dark and back. Check the ring on the taskbar and in the overflow panel. Switch only the app theme and verify the ring still follows Windows.
 - [ ] Try a light and a dark contrast theme. Check the four symbols at 100%, 125%, 150% and 200% scaling. The Explorer file icon should stay the same.
-- [ ] Pause monitoring, restart Windows Explorer, then check that one icon returns with the correct symbol and tooltip. Resume and repeat while monitoring.
-- [ ] Compare About, the menu and the tooltip after changing displays or disconnecting the target. Check that the adaptive timing description agrees with activation.
-- [ ] Repeat 20 theme and status changes. In Task Manager check USER and GDI counts after warm-up. Verify both exit paths.
+- [ ] Choose Pause, restart Windows Explorer, then check that one icon returns with the correct symbol and tooltip. Resume and repeat while monitoring.
+- [ ] Compare About, the menu and the tooltip after changing displays or disconnecting the target. Check that the automatic timing description agrees with activation.
+- [ ] Repeat 20 theme and status changes. In Task Manager check USER and GDI counts after warm-up. Verify tray exit and restart.
 
 ## Display power
 
@@ -114,17 +113,17 @@ The optional Windows checks workflow runs only when started manually. It tests a
 
 ## Orbit Comets
 
-- [ ] Compare with v0.1.9 revision 3 at normal viewing distance. Check 3440 × 1440, then a 16:9 screen if available. Use the same panel settings for each comparison.
+- [ ] Compare with v0.1.11 at normal viewing distance. Check 3440 × 1440, then a 16:9 screen if available. Use the same panel settings for each comparison.
 - [ ] Let several comets fade and respawn. Check for flicker, rectangular edges, color changes at crossings and trails left behind after motion.
-- [ ] Start, dismiss, pause and resume repeatedly. Check typing on the other display, lock and unlock, then verify both exit paths.
+- [ ] Start, dismiss, pause and resume repeatedly. Check typing on the other display, lock and unlock, then verify tray exit and restart.
 - [ ] Compare the PowerShell samples above against the previous build on the same PC.
 
 For an optional one-hour simulation and benchmarks run these commands in Git Bash with Go installed.
 
 ```bash
 # Set OLED_LONG_TEST=8 for the extended run.
-OLED_LONG_TEST=1 go test -run TestHour -v -count=1
-go test -run '^$' -bench 'Motion|Raster' -benchmem
+OLED_LONG_TEST=1 go test -run TestHour -v -count=1 ./cmd/oled-comet
+go test -run '^$' -bench 'Motion|Raster' -benchmem ./cmd/oled-comet
 ```
 
 The simulation tracks pixels in test memory. It does not capture the desktop. Benchmarks exclude Windows presentation. On Windows, the normal test suite also copies a tile into an offscreen GDI bitmap and checks a pixel.
@@ -140,11 +139,18 @@ build-windows.cmd release
 
 Put the Go bin directory on PATH. The release checks query the Go vulnerability database at build time. The scanner is never bundled. Run the checklist before publishing. Include the generated SHA-256 file and publish the EXE digest separately.
 
-## v0.1.11 release gate
+## Cleanup regressions
 
-- [ ] Exit the previous build. Check that the first launch asks for a display and leaves the old configuration untouched. Verify file properties, taskbar, desktop and Explorer icons.
+- [ ] Run TestOverlayWindowLifecycle on Windows. Verify WM_CLOSE dismisses the hidden window and WM_DESTROY clears active state. Confirm the next activation works.
+- [ ] Hold a key as the overlay closes. Release it and check for stuck keys. Repeat with lock and resume.
+- [ ] Disable a shortcut, then bind it again. On a disposable test profile simulate a failed settings save. Verify the previous binding still works or a clear warning appears.
+- [ ] In a test build inject failures when removing a hook, Raw Input and a global shortcut. Expect one shutdown request and a short notice. Verify the process exits after the notice.
+
+## v1.0.0 release gate
+
+- [ ] Exit the previous build. Check that a clean profile asks for a display, v0.1.11 settings persist, and the legacy OLED directory stays untouched. Verify file properties, taskbar, desktop and Explorer icons.
 - [ ] Where available, test one through six outputs, mixed portrait and ultrawide displays, negative origins and scaling from 100% to 200%. Check the startup and Identify banners.
-- [ ] Switch between Adaptive, one minute and Manual only. Verify Blackout stays completely black. Check ordinary typing, Space, Esc, pointer wake and fullscreen on each display.
+- [ ] Switch between Automatic (2–5 min), one minute and Manual only. Verify Blackout stays completely black. Check ordinary typing, Space, Esc, pointer wake and fullscreen on each display.
 - [ ] Assign Ctrl+Shift+O, hold it down and verify one toggle. Release and toggle again from each display. Try an occupied combination, cancel the dialog and confirm the previous shortcut still works. Restart with a conflict and check unrelated settings can still be saved.
 - [ ] Start manually during a 15-minute pause. Dismiss, lock and unlock. Check the deadline and fresh countdown. Repeat through sleep and with Until resumed.
 - [ ] Change display and restart to verify preference persistence. Restore defaults and verify the display stays selected and the shortcut is released.

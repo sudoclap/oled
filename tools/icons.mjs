@@ -50,7 +50,7 @@ function makeIcon(name, source) {
     offset += png.length
     return png
   })
-  writeFileSync('assets/'+name+'.ico',Buffer.concat([header,...frames]))
+  writeFileSync('assets/icons/'+name+'.ico',Buffer.concat([header,...frames]))
 }
 
 // Give small file icons a wider ring and a larger, separate satellite.

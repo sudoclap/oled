@@ -10,36 +10,67 @@ package main
 import (
 	"os"
 	"runtime"
-	"strconv"
 	"syscall"
 	"time"
 	"unsafe"
 )
 
+type trayState struct {
+	menuOpen          bool
+	trayAdded         bool
+	theme             trayTheme
+	trayRecovery      trayRecovery
+	taskbarCreatedMsg uint32
+}
+
+type pickerState struct {
+	picker         uintptr
+	identifyWindow uintptr
+	identifyText   *uint16
+	restoreOverlay bool
+	candidates     []monitorCandidate
+	notice         uintptr
+	noticeText     *uint16
+}
+
+type paintState struct {
+	previousCursor uintptr
+	animation      *cometAnimator
+	tileHeader     bitmapHeader
+	damage         rect
+	blackBrush     uintptr
+	identifyBrush  uintptr
+}
+
+type pointerState struct {
+	guard        mouseGuard
+	lastCursor   point
+	cursorKnown  bool
+	rawBuffer    [128]byte
+	rawSize      uint32
+	cursorSample point
+}
+
+// All controller state belongs to the locked Windows message thread.
 type appState struct {
+	trayState
+	pickerState
+	paintState
+	pointerState
 	config              appConfig
 	hotkey              hotkeyState
-	menuOpen            bool
 	session             sessionState
 	sessionRegistered   bool
 	displayNotification uintptr
 	exiting             bool
+	cleanupFailure      string
+	shutdownStarted     bool
 	controller          uintptr
 	overlay             uintptr
 	ready               bool
-	trayAdded           bool
-	theme               trayTheme
-	trayRecovery        trayRecovery
 	overlayOn           bool
-	picker              uintptr
-	identifyWindow      uintptr
-	identifyText        *uint16
 	keyboardHook        uintptr
 	controls            controls
-	guard               mouseGuard
-	notice              uintptr
-	noticeText          *uint16
-	restoreOverlay      bool
 	suppressedKeys      [256]bool
 	modifiers           modifierState
 	rawInputReady       bool
@@ -47,21 +78,7 @@ type appState struct {
 	instance            uintptr
 	instanceMutex       uintptr
 	instanceMutexOwned  bool
-	taskbarCreatedMsg   uint32
-	blackBrush          uintptr
-	identifyBrush       uintptr
 	target              monitorCandidate
-	lastCursor          point
-	cursorKnown         bool
-	previousCursor      uintptr
-	animation           *cometAnimator
-	rawBuffer           [128]byte
-	// Scratch space for synchronous calls on the controller thread.
-	rawSize      uint32
-	cursorSample point
-	tileHeader   bitmapHeader
-	damage       rect
-	candidates   []monitorCandidate
 }
 
 var state appState
@@ -72,16 +89,7 @@ var keyboardHookCallback uintptr
 
 func main() {
 	if len(os.Args) > 1 {
-		if len(os.Args) != 3 || os.Args[1] != "--confirm-exit" {
-			showError("Start OLED Comet without command-line arguments.", nil)
-			return
-		}
-		pid, err := strconv.ParseUint(os.Args[2], 10, 32)
-		if err != nil || pid == 0 {
-			showError("The exit confirmation helper received an invalid process ID.", err)
-			return
-		}
-		runExitConfirmationHelper(uint32(pid))
+		showError("Start OLED Comet without command-line arguments.", nil)
 		return
 	}
 
@@ -225,7 +233,11 @@ func main() {
 	var message msg
 	for {
 		ret, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&message)), 0, 0, 0)
-		if int32(ret) <= 0 {
+		if int32(ret) == -1 {
+			showError("Could not read the Windows message queue. OLED Comet will stop.", nil)
+			break
+		}
+		if ret == 0 {
 			break
 		}
 		if state.hotkey.dialog != 0 && shortcutMessage(&message) {
@@ -240,6 +252,9 @@ func main() {
 		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&message)))
 	}
 	cleanup()
+	if state.cleanupFailure != "" {
+		showTimedNotice("OLED Comet stopped after Windows could not release " + state.cleanupFailure + ". Restart the app to try again.")
+	}
 }
 
 func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
@@ -341,6 +356,11 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 			removeKeyboardHook()
 			return 0
 		}
+	case wmAppStatus:
+		if hwnd == state.controller {
+			showRunningStatus()
+			return 0
+		}
 	case wmAppTray:
 		if hwnd == state.controller {
 			switch uint32(lParam) {
@@ -375,6 +395,12 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 			return 1
 		}
 	case wmClose:
+		if hwnd == state.overlay && hwnd != 0 {
+			if state.overlayOn {
+				dismissScreensaver()
+			}
+			return 0
+		}
 		if hwnd == state.identifyWindow {
 			procDestroyWindow.Call(hwnd)
 			return 0
@@ -390,6 +416,10 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		}
 		if hwnd == state.overlay {
 			state.overlay = 0
+			// The HWND is already gone. Reset logical state without touching it.
+			if state.overlayOn {
+				dismissScreensaver()
+			}
 			return 0
 		}
 		if hwnd == state.controller {
@@ -406,8 +436,13 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 func requestQuit() {
 	beginExit()
 	if state.controller != 0 {
-		procDestroyWindow.Call(state.controller)
+		// WM_DESTROY normally ends the message loop. If destruction failed,
+		// stop the loop explicitly and let cleanup retry once.
+		if ok, _, _ := procDestroyWindow.Call(state.controller); ok != 0 {
+			return
+		}
 	}
+	procPostQuitMessage.Call(0)
 }
 
 func tickNow() uint64 {
@@ -442,10 +477,16 @@ func checkTargetInactivity() {
 }
 
 func handleDisplayChange() {
+	if state.exiting {
+		return
+	}
 	closeShortcutDialog()
 	state.restoreOverlay = false
 	state.target = monitorCandidate{IdentityKey: state.target.IdentityKey}
 	stopMonitoring()
+	if state.exiting {
+		return
+	}
 	updateTrayStatus()
 	if state.identifyWindow != 0 {
 		procDestroyWindow.Call(state.identifyWindow)
