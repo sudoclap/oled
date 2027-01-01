@@ -40,7 +40,7 @@ type appState struct {
 	suppressedKeys      [256]bool
 	modifiers           modifierState
 	rawInputReady       bool
-	lastTargetInputMs   uint64
+	idle                idleTracker
 	instance            uintptr
 	instanceMutex       uintptr
 	instanceMutexOwned  bool
@@ -53,7 +53,12 @@ type appState struct {
 	previousCursor      uintptr
 	animation           *cometAnimator
 	rawBuffer           [128]byte
-	candidates          []monitorCandidate
+	// Scratch space for synchronous calls on the controller thread.
+	rawSize      uint32
+	cursorSample point
+	tileHeader   bitmapHeader
+	damage       rect
+	candidates   []monitorCandidate
 }
 
 var state appState
@@ -285,7 +290,8 @@ func windowProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 				dirty := state.animation.tick(time.Now())
 				for _, area := range dirty {
 					state.animation.pieces(area, func(region rect) {
-						procInvalidateRect.Call(hwnd, uintptr(unsafe.Pointer(&region)), 0)
+						state.damage = region
+						procInvalidateRect.Call(hwnd, uintptr(unsafe.Pointer(&state.damage)), 0)
 					})
 				}
 			}
@@ -389,7 +395,7 @@ func tickNow() uint64 {
 func setTarget(candidate monitorCandidate) {
 	state.target = candidate
 	state.controls.failed = false
-	state.lastTargetInputMs = tickNow()
+	state.idle.reset(tickNow())
 	startMonitoring()
 	updateTrayStatus()
 }
@@ -399,7 +405,15 @@ func checkTargetInactivity() {
 		return
 	}
 	trackCursorMovement()
-	if !state.overlayOn && tickNow()-state.lastTargetInputMs >= idleThresholdMs {
+	if state.overlayOn {
+		return
+	}
+	waiting := state.idle.fullscreen
+	start := state.idle.shouldStart(tickNow(), fullscreenOnTarget)
+	if waiting != state.idle.fullscreen {
+		updateTrayStatus()
+	}
+	if start {
 		startScreensaver(false)
 	}
 }

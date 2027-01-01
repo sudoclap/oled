@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
   <title>Orbit Comet</title>
-  <path fill="#050d26" stroke="#fafafa" stroke-width="1.8" stroke-linejoin="round"
-        d="M39 3 C20 -1 2 13 2 32 A30 30 0 0 0 32 62 C55 62 70 36 55 17 C63 34 50 53 32 53 A21 21 0 0 1 32 11 L34 11 Z"/>
-  <circle fill="#00e8d0" stroke="#050d26" stroke-width="1.1" cx="48" cy="7.8" r="6.4"/>
+  <path fill="#00a99c" d="M37 2 C17 -1 2 13 2 32 A30 30 0 0 0 32 62 C55 62 69 38 56 19 C61 37 47 51 32 51 A19 19 0 0 1 32 13 Z"/>
+  <circle fill="#00c8b2" cx="48" cy="9" r="7"/>
 </svg>

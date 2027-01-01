@@ -83,7 +83,7 @@ func activateMonitoringUX(firstChoice bool) {
 		showStartupNotice()
 		return
 	}
-	showInfo("OLED is running.\n\n" + displaySummary() + "\nThe comets appear after " + idleDescription() + " of inactivity on this display.\n\nRight-click the tray icon to start now, pause, change display or exit.")
+	showInfo("OLED is running.\n\n" + displaySummary() + "\nIdle timeout: " + idleDescription() + ".\nFullscreen on this display delays automatic starts.\n\nRight-click the tray icon to start now, pause, change display or exit.")
 }
 
 func sendTray(add bool) bool {
@@ -131,6 +131,9 @@ func setNotifyTooltip(data *notifyIconDataW, text string) {
 }
 
 func currentStatus() trayStatus {
+	if state.idle.fullscreen && canMonitor() && !state.overlayOn {
+		return trayStatus{"Fullscreen detected", symbolMonitoring}
+	}
 	return state.controls.status(state.target.Monitor != 0, state.picker != 0, state.session.paused(), state.overlayOn)
 }
 

@@ -66,3 +66,11 @@ func TestAutomaticSelectionRequiresDevicePath(t *testing.T) {
 		t.Fatal("device path did not match")
 	}
 }
+
+func TestAmbiguousDisplayNeverRestores(t *testing.T) {
+	for _, ids := range [][]monitorCandidate{{{IdentityKey: "PATH:"}}, {{IdentityKey: "PATH:one"}, {IdentityKey: "PATH:ONE"}}} {
+		if _, ok := findCandidateByIdentity(ids, ids[0].IdentityKey); ok {
+			t.Fatal("restored ambiguous identity")
+		}
+	}
+}

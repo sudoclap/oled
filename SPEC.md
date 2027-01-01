@@ -16,7 +16,7 @@
 - On first run, let the user identify a candidate with a temporary visual marker and explicitly select it.
 - Persist the selected monitor identity in `%LOCALAPPDATA%\OLED\config.json`.
 - Prefer the monitor device path as the identity key. If unavailable, fall back to EDID identifiers plus the GDI source name, then to the GDI name alone. Require explicit selection for both fallback types after startup or a layout change.
-- If the saved identity is unavailable, ask the user to select again. Never silently fall back to the primary display or another monitor.
+- If the saved identity is unavailable or ambiguous, ask the user to select again. Never silently fall back to the primary display or another monitor.
 - Exclude paths sharing an adapter and source ID. Recheck eligibility, monitor handle and bounds before activation. If all outputs are mirrored, explain how to switch to Extend.
 
 ## Screensaver behavior
@@ -29,7 +29,10 @@
 - Wrap at edges and corners. Split damage into local rectangles before painting. Measure elapsed time and cap motion at 125 ms per frame after stalls.
 - Run the animation at approximately 15 FPS when showing the overlay. Stop the animation timer on dismissal.
 - Coordinates and trail lengths are derived from the selected display's pixel dimensions. No fixed aspect-ratio layout is used.
-- Activate after 120 seconds without input attributed to the selected display.
+- Use monotonic timestamps for the selected display and recent input anywhere. Check once per second. After 120 seconds without target input, activate if relevant input occurred within the last 30 seconds. At 300 seconds of target inactivity, recent input is no longer required.
+- At automatic activation only, check the center and four quadrant centers of the target. Require a majority for one top-level window with visible frame and client dimensions matching the entire monitor. Ignore shell desktop classes, minimized and cloaked windows. A missing match permits activation. Geometry cannot distinguish every borderless window or exclusive game.
+- While blocked, show Fullscreen detected and check again every five seconds. Restart the full adaptive delay on detected exit. A fullscreen session that ends before a check is not tracked. Manual start bypasses this test but still requires a valid target and permission to monitor.
+- Standard volume and media keys (VK 0xAD–0xB3) pass through without affecting either timestamp. No audio session inspection.
 - Mouse activity on the selected display dismisses the overlay. If a manual start occurs with the pointer already on the target, ignore movement under six pixels per axis from that origin and the menu release. A new press, wheel event or movement of six pixels on either axis wakes immediately. Leaving the target disarms this guard.
 - Escape dismisses the overlay when the foreground window is attributed to the selected display. Its key-down, repeats, and key-up are consumed.
 - Space does not dismiss the overlay. It is treated as ordinary input and consumed while the selected display is covered, preventing accidental activation or text entry in the obscured application.
@@ -44,7 +47,7 @@
 - Attribute mouse input using the current cursor position relative to the selected monitor rectangle.
 - Sample cursor position once per second as a low-cost fallback for pointing devices that do not emit conventional Raw Input mouse packets.
 - Attribute keyboard activity to the monitor containing the foreground window. Use DWM extended frame bounds with GetWindowRect as fallback. Ignore minimized windows and the hidden controller. Track left and right modifiers separately. Attribute at least 55% overlap to the selected display and at most 45% elsewhere. Use the pointer between these thresholds. Windows does not associate a physical keyboard with a specific monitor.
-- Install a temporary `WH_KEYBOARD_LL` hook when showing the overlay. Stop the animation timer on dismissal. Keep its callback short and allocation-free. Do not query `GetAsyncKeyState` from the low-level hook callback.
+- Install a temporary `WH_KEYBOARD_LL` hook when showing the overlay. Stop the animation timer on dismissal. Keep its callback short. Do not query `GetAsyncKeyState` from the low-level hook callback.
 - Track suppressed key-down events and consume their matching repeats and key-up events so no unmatched key events leak to the foreground application.
 
 ## Session lifecycle

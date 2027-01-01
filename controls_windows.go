@@ -44,7 +44,7 @@ func setManualPause(paused bool) {
 }
 
 func dismissScreensaver() {
-	state.lastTargetInputMs = tickNow()
+	state.idle.reset(tickNow())
 	hideOverlay()
 }
 
@@ -60,6 +60,7 @@ func startScreensaver(manual bool) {
 	}
 	for _, d := range displays {
 		if sameDisplay(d, state.target) {
+			state.idle.reset(tickNow())
 			primeCursorBaseline()
 			state.guard = mouseGuard{
 				origin: state.lastCursor,
@@ -94,7 +95,7 @@ func showStartupNotice() {
 	if !canMonitor() {
 		return
 	}
-	width, height := min(state.target.Width, int32(440)), int32(82)
+	width, height := min(state.target.Width, int32(490)), int32(100)
 	x := state.target.Rect.Left + (state.target.Width-width)/2
 	y := state.target.Rect.Top + 28
 	hwnd, _, _ := procCreateWindowExW.Call(
@@ -107,7 +108,7 @@ func showStartupNotice() {
 		return
 	}
 	state.notice = hwnd
-	state.noticeText, _ = syscall.UTF16PtrFromString("OLED is running  ·  " + displaySummary() + "\nIdle timeout: " + idleDescription() + "  ·  Controls in the system tray")
+	state.noticeText, _ = syscall.UTF16PtrFromString("OLED is running  ·  " + displaySummary() + "\n" + idleDescription() + "\nRight-click the tray icon for controls")
 	if timer, _, _ := procSetTimer.Call(hwnd, timerNotice, 4000, 0); timer == 0 {
 		closeNotice()
 		return

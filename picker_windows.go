@@ -47,7 +47,7 @@ func cancelPicker() {
 		return
 	}
 	if state.target.Monitor != 0 {
-		state.lastTargetInputMs = tickNow()
+		state.idle.reset(tickNow())
 		startMonitoring()
 		if state.restoreOverlay {
 			startScreensaver(false)

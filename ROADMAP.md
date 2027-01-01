@@ -6,16 +6,12 @@ OLED protects one selected screen in an extended desktop. Simultaneous overlays,
 
 Keep the standalone OLED executable below 5,000,000 bytes. The separate OLED POP experiment has a ceiling of 10,000,000 bytes if development starts. Its artwork stays out of the main build.
 
-## v0.1.10 — Adaptive idle and fullscreen awareness
-
-- Evaluate two minutes while working elsewhere and five minutes when the whole desktop is idle.
-- Investigate fullscreen behavior on the selected display, including paused video. Keep manual activation available.
-
 ## v0.1.11 — Settings and custom hotkeys
 
 - Preserve the saved display during upgrades and retain user preferences when switching displays.
 - Keep setup limited to display selection. Offer a tray submenu for an idle timeout, fullscreen behavior and an optional shortcut.
-- Preserve current wake controls by default. Test conflicts before introducing global shortcuts.
+- Preserve current wake controls by default. Test conflicts before introducing a shortcut to start or dismiss the saver.
+- Offer Blackout, temporary pause and a way to restore defaults. Freeze features after this milestone.
 
 ## v0.2.0 — First public release candidate
 

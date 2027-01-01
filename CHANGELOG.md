@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.10 — Adaptive Idle & Fullscreen Awareness
+
+- Start after two minutes when working elsewhere or five minutes when the desktop is quiet.
+- Delay automatic starts during detected fullscreen on the selected display. Show the reason in the tray and keep manual start available.
+- Pass standard media keys through without resetting the countdown.
+- Remove the white outline from the file icon. Keep tray themes and Orbit Vector motion unchanged.
+- Reuse scratch storage for input and drawing calls. Reject ambiguous display identities during automatic restoration.
+
 ## v0.1.9 (revision 3) — Motion, Power & Polish
 
 - Give the comets an open Orbit ring and three segmented trails. Carry them across edges and corners.

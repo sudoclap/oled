@@ -10,9 +10,9 @@
 
 *One screen takes a break. You keep working.*
 
-Pick one display. After two quiet minutes, four little comets take over. Keep using the rest of your desktop as usual.
+A lightweight Windows screensaver for multi-monitor setups. Built for OLED, useful on any display.
 
-[Download for Windows 11 x64](https://github.com/sudoclap/oled/releases) · v0.1.9 (rev. 3) · [MIT](LICENSE)
+[Download for Windows 11 x64](https://github.com/sudoclap/oled/releases) · v0.1.10 · Portable · Offline · [MIT](LICENSE)
 
 ![Orbit comets wrap around one display while you type on another](docs/demo.gif)
 
@@ -24,7 +24,13 @@ Pick one display. After two quiet minutes, four little comets take over. Keep us
 2. Select a row and click **Identify**. If the marker lands on your OLED, click **Use display**. OLED remembers the screen when Windows provides a stable device path.
 3. Close the welcome message. Want a preview? Right-click the tray icon and choose **Start screensaver now**.
 
-Move the mouse there to return, or press **Esc** if the active window is there. **Space** leaves the comets alone.
+## When does it start?
+
+Leave the selected screen alone for **2 minutes** while working elsewhere. If the whole desktop is quiet, OLED waits **5 minutes** from your last activity on the selected display. Return to another screen between those marks and the saver can start right away. Brief pauses of up to 30 seconds count as working.
+
+Fullscreen on the selected display delays automatic starts, even with a paused video. Once OLED detects that fullscreen has ended, the timer starts over. **Start screensaver now** skips the wait and the fullscreen check.
+
+Move the mouse on the covered display to return, or press **Esc** if the active window is there. **Space** leaves it alone. Standard media keys still work.
 
 Already picked a screen? A four-second notice means OLED is running. Use **Change display...** in the tray to pick again. The numbers in the list belong to OLED and can differ from Windows Settings.
 
@@ -32,8 +38,8 @@ Already picked a screen? A four-second notice means OLED is running. Use **Chang
 
 Right-click the Orbit Comet icon in the system tray. The ring follows your Windows theme. A solid teal ring is the fallback.
 
-- **Start screensaver now** skips the wait. **Dismiss screensaver** brings the desktop back.
-- **Pause monitoring** is handy for movies. **Resume monitoring** starts a fresh two-minute countdown.
+- **Dismiss screensaver** brings the desktop back.
+- **Pause monitoring** is handy for reading or windowed video. **Resume monitoring** restarts the timer.
 - **Change display...** lets you pick another screen. **Cancel** keeps the previous choice.
 - **About OLED** shows the version, display and status. A double-click works too.
 
@@ -45,6 +51,7 @@ OLED leaves Windows sleep settings alone. Manual pause survives sleep and lockin
 
 - OLED covers one selected display at a time on an extended desktop. Mirrored screens are excluded.
 - OLED handles mouse and keyboard events in memory. It tries to block typing aimed at the covered window. For windows split almost evenly across two screens, the pointer breaks the tie. Click the window you want to use before typing. No keystroke logs, telemetry, network calls or autostart.
+- Fullscreen detection uses window geometry. A borderless window can look fullscreen, and some games or overlays can hide a match. OLED never checks what you are watching.
 - Your display choice lives in `%LOCALAPPDATA%\OLED\config.json`.
 - Leave panel care enabled. For longer breaks, use standby.
 

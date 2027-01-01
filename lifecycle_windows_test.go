@@ -23,7 +23,7 @@ func TestExitReadyEventName(t *testing.T) {
 }
 
 func TestWindowsProceduresAvailable(t *testing.T) {
-	for _, proc := range []*syscall.LazyProc{registerPower, unregisterPower, readMemory, registerSession, unregisterSession, procDwmGetWindowAttribute, procShellNotifyIconW, procRegisterRawInputDevices, procCreateSolidBrush, regGetValue, systemParametersInfo, getSysColor, getDpiForWindow, getMetricsForDpi, destroyIcon} {
+	for _, proc := range []*syscall.LazyProc{windowFromPoint, getAncestor, procGetClassName, registerPower, unregisterPower, readMemory, registerSession, unregisterSession, procDwmGetWindowAttribute, procShellNotifyIconW, procRegisterRawInputDevices, procCreateSolidBrush, regGetValue, systemParametersInfo, getSysColor, getDpiForWindow, getMetricsForDpi, destroyIcon} {
 		if err := proc.Find(); err != nil {
 			t.Fatal(err)
 		}
@@ -123,5 +123,22 @@ func TestPowerNotification(t *testing.T) {
 	runtime.KeepAlive(&setting)
 	if !state.session.displayOff || !state.controls.manualPause {
 		t.Fatal("incorrect pause state")
+	}
+}
+
+func TestFullscreenStatusAndManualOverride(t *testing.T) {
+	original := state
+	defer func() { state = original }()
+	state = appState{target: monitorCandidate{Monitor: 1}, idle: idleTracker{fullscreen: true}}
+	if !canMonitor() || currentStatus().label != "Fullscreen detected" {
+		t.Fatal("manual activation unavailable")
+	}
+	state.overlayOn = true
+	if currentStatus().label != "Screensaver active" {
+		t.Fatal("manual start hidden by fullscreen status")
+	}
+	state.controls.manualPause = true
+	if canMonitor() || currentStatus().label != "Paused" {
+		t.Fatal("manual pause lost")
 	}
 }

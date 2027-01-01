@@ -56,6 +56,9 @@ func isWakeKey(vk uint16) bool {
 	return vk == wakeKeyEscape
 }
 
+// VK_VOLUME_MUTE through VK_MEDIA_PLAY_PAUSE are global controls.
+func isMediaKey(vk uint16) bool { return vk >= 0xAD && vk <= 0xB3 }
+
 type keyboardAction uint8
 
 const (
@@ -72,7 +75,7 @@ type keyboardContext struct {
 // decideTargetKeyboardAction keeps system navigation available while ensuring
 // ordinary keys never reach the app hidden behind the OLED overlay.
 func decideTargetKeyboardAction(vk uint16, ctx keyboardContext) keyboardAction {
-	if !ctx.overlay || !ctx.targetForeground || isSystemNavigationKey(vk, ctx.alt, ctx.ctrl, ctx.win) {
+	if !ctx.overlay || !ctx.targetForeground || isMediaKey(vk) || isSystemNavigationKey(vk, ctx.alt, ctx.ctrl, ctx.win) {
 		return keyboardPass
 	}
 	if isWakeKey(vk) {

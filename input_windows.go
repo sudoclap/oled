@@ -27,10 +27,10 @@ func handleRawInput(handle uintptr) {
 	}
 	defer clear(state.rawBuffer[:])
 	headerSize := uint32(unsafe.Sizeof(rawInputHeader{}))
-	bufferSize := uint32(len(state.rawBuffer))
+	state.rawSize = uint32(len(state.rawBuffer))
 	read, _, _ := procGetRawInputData.Call(
 		handle, ridInput, uintptr(unsafe.Pointer(&state.rawBuffer[0])),
-		uintptr(unsafe.Pointer(&bufferSize)), uintptr(headerSize),
+		uintptr(unsafe.Pointer(&state.rawSize)), uintptr(headerSize),
 	)
 	if read == uintptr(0xFFFFFFFF) || read < uintptr(headerSize) {
 		return
@@ -56,15 +56,15 @@ func handleRawInput(handle uintptr) {
 			return
 		}
 		keyboard := (*rawKeyboard)(unsafe.Pointer(&buffer[unionOffset]))
-		if keyboard.Message == wmKeyDown || keyboard.Message == wmSysKeyDown {
+		if !isMediaKey(keyboard.VKey) && (keyboard.Message == wmKeyDown || keyboard.Message == wmSysKeyDown) {
 			handleTargetKeyboardActivity()
 		}
 	}
 }
 
 func handleTargetMouseActivity(buttons uint16) {
-	var cursor point
-	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
+	cursor, ok := sampleCursor()
+	if !ok {
 		return
 	}
 	recordMouse(cursor, buttons)
@@ -73,26 +73,20 @@ func handleTargetMouseActivity(buttons uint16) {
 func recordMouse(cursor point, buttons uint16) {
 	state.lastCursor = cursor
 	state.cursorKnown = true
-	if !state.guard.accept(cursor, state.target.Rect, buttons) {
-		return
-	}
-	state.lastTargetInputMs = tickNow()
-	if state.overlayOn {
-		hideOverlay()
+	onTarget := state.guard.accept(cursor, state.target.Rect, buttons)
+	state.idle.input(tickNow(), onTarget)
+	if onTarget && state.overlayOn {
+		dismissScreensaver()
 	}
 }
 
 func primeCursorBaseline() {
-	var cursor point
-	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok != 0 {
-		state.lastCursor = cursor
-		state.cursorKnown = true
-	}
+	state.lastCursor, state.cursorKnown = sampleCursor()
 }
 
 func trackCursorMovement() {
-	var cursor point
-	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
+	cursor, ok := sampleCursor()
+	if !ok {
 		return
 	}
 	if !state.cursorKnown {
@@ -106,8 +100,8 @@ func trackCursorMovement() {
 }
 
 func handleTargetKeyboardActivity() {
-	if !state.overlayOn && foregroundInputTargetsDisplay() {
-		state.lastTargetInputMs = tickNow()
+	if !state.overlayOn {
+		state.idle.input(tickNow(), foregroundInputTargetsDisplay())
 	}
 }
 
@@ -229,21 +223,18 @@ func foregroundInputTargetsDisplay() bool {
 	if minimized, _, _ := procIsIconic.Call(foreground); minimized != 0 {
 		return false
 	}
-	var windowRect rect
-	const extendedFrameBounds = 9
-	hr, _, _ := procDwmGetWindowAttribute.Call(foreground, extendedFrameBounds, uintptr(unsafe.Pointer(&windowRect)), unsafe.Sizeof(windowRect))
-	if int32(hr) < 0 {
-		if ok, _, _ := procGetWindowRect.Call(foreground, uintptr(unsafe.Pointer(&windowRect))); ok == 0 {
-			return false
-		}
-	}
-	return foregroundRectTargetsDisplay(windowRect, state.target.Rect, cursorOnDisplay)
+	windowRect, ok := visibleFrame(foreground)
+	return ok && foregroundRectTargetsDisplay(windowRect, state.target.Rect, cursorOnDisplay)
 }
 
 func cursorOnDisplay(target rect) bool {
-	var cursor point
-	ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor)))
-	return ok != 0 && pointInsideRect(cursor, target)
+	cursor, ok := sampleCursor()
+	return ok && pointInsideRect(cursor, target)
+}
+
+func sampleCursor() (point, bool) {
+	ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&state.cursorSample)))
+	return state.cursorSample, ok != 0
 }
 
 func unregisterRawInput() {

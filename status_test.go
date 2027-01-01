@@ -3,7 +3,7 @@ package main
 import "testing"
 
 func TestTimeoutText(t *testing.T) {
-	if idleDescription() != "2 minutes" || idleThresholdMs != 120000 {
+	if idleDescription() != "2 min while working elsewhere, 5 min when idle" || workIdleMs != 120000 || quietIdleMs != 300000 {
 		t.Fatal("timeout changed")
 	}
 }

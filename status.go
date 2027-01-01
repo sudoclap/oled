@@ -1,17 +1,5 @@
 package main
 
-import "strconv"
-
-const idleThresholdMs uint64 = 120_000
-
-func idleDescription() string {
-	minutes := idleThresholdMs / 60000
-	if minutes == 1 {
-		return "1 minute"
-	}
-	return strconv.FormatUint(minutes, 10) + " minutes"
-}
-
 // The tray, About dialog and menu use the same status. Monitoring permission
 // stays separate so presentation never decides whether to capture input.
 type trayStatus struct {

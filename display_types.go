@@ -119,13 +119,18 @@ func sharedSource(paths []displayConfigPathInfo, source displayConfigPathSourceI
 
 func findCandidateByIdentity(candidates []monitorCandidate, identity string) (monitorCandidate, bool) {
 	// GDI names and model codes can be reused after a topology change.
-	if !strings.HasPrefix(identity, "PATH:") {
+	if !strings.HasPrefix(identity, "PATH:") || len(identity) == len("PATH:") {
 		return monitorCandidate{}, false
 	}
+	var match monitorCandidate
+	found := false
 	for _, candidate := range candidates {
 		if strings.EqualFold(candidate.IdentityKey, identity) {
-			return candidate, true
+			if found {
+				return monitorCandidate{}, false
+			}
+			match, found = candidate, true
 		}
 	}
-	return monitorCandidate{}, false
+	return match, found
 }

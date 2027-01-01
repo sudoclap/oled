@@ -99,9 +99,9 @@ func drawComets(hdc uintptr, a *cometAnimator) {
 			w, h := area.Right-area.Left, area.Bottom-area.Top
 
 			pixels := a.tile.render(a, area)
-			info := bitmapHeader{Size: uint32(unsafe.Sizeof(bitmapHeader{})), Width: w, Height: -h, Planes: 1, BitCount: 32}
+			state.tileHeader = bitmapHeader{Size: uint32(unsafe.Sizeof(bitmapHeader{})), Width: w, Height: -h, Planes: 1, BitCount: 32}
 			procSetDIBitsToDevice.Call(hdc, uintptr(area.Left), uintptr(area.Top), uintptr(w), uintptr(h),
-				0, 0, 0, uintptr(h), uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&info)), 0)
+				0, 0, 0, uintptr(h), uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&state.tileHeader)), 0)
 			runtime.KeepAlive(pixels)
 		})
 	}

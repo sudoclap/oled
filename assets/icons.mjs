@@ -51,9 +51,8 @@ function makeIcon(name, source) {
   writeFileSync('assets/'+name+'.ico',Buffer.concat([header,...frames]))
 }
 
-makeIcon('orbit', size => size <= 24
-  ? base.replace('1.8"', '2.7"').replace('55 17','56 19').replace('M39 3','M37 3')
-  : base)
+// Give small file icons a wider ring and a larger, separate satellite.
+makeIcon('orbit', size => size <= 32 ? traySVG(size, ['#00a99c', '#00c8b2'], 'monitoring') : base)
 
 for (const [theme, palette] of Object.entries(themes)) {
   for (const state of states) {

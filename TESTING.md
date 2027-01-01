@@ -14,7 +14,14 @@ Run this checklist on a Windows 11 PC with at least two displays. Automated Go t
 
 ## Idle timer and screensaver
 
-- [ ] Leave the selected OLED display unused for 120 seconds.
+- [ ] Work on a different display for two minutes. Check that a short reading pause of 15 seconds still allows activation.
+- [ ] Leave all displays idle. If Windows keeps them on, check for activation after five minutes. Do not change the power plan.
+- [ ] Return to a different display after three quiet minutes. Expect activation within one timer tick. Input on the selected display should restart the delay.
+- [ ] Play fullscreen video or use F11 on the selected screen. Work elsewhere for two minutes. Check Fullscreen detected in the tray. Manual start must still work. Dismiss, wait for detection again, then exit fullscreen. Expect a fresh delay after detection clears.
+- [ ] Repeat with a borderless game, an ordinary maximized window, auto-hidden taskbar, mixed DPI and a display left of the primary. Fullscreen on another monitor should never block activation.
+- [ ] Try volume, mute, play/pause and track controls while covered and during the countdown. Include a Bluetooth device if available.
+- [ ] Check each edge during panel pixel shift. Report exposed desktop strips or spill onto another monitor. Do not expand the overlay.
+- [ ] Compare the EXE icon in Explorer and Task Manager on light and dark backgrounds. Check the small ring for white outlines.
 - [ ] Confirm that the overlay covers only the selected display.
 - [ ] Confirm that the background is pure black and four comets follow gentle arcs. Check the open ring, detached dot and three segmented trails. Watch for flicker or leftover marks at edges and corners.
 - [ ] Confirm that the tray tooltip changes to `OLED - Screensaver active`.
@@ -60,12 +67,12 @@ Record Windows build, monitor models, display topology, and any failures with th
 - [ ] Disconnect the target. Check Waiting for display while the picker is open. Reconnect and verify status.
 - [ ] Simulate a hook installation failure. Expect Monitoring paused and no repeating errors.
 - [ ] Check No is the default in both exit dialogs. Test a blocked helper launch and verify that closing the warning stops monitoring without a success message.
-- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.9-r3.txt` from the unpacked release directory.
+- [ ] In Git Bash, run `sha256sum -c SHA256SUMS-v0.1.10-r1.txt` from the unpacked release directory.
 
 ## Session and build checks
 
 - [ ] Run the tests on Windows x64. Verify system procedures resolve and that the lock test clears transient input state.
-- [ ] Lock Windows while monitoring, then while the comets are visible. Unlock and verify a fresh two-minute delay both times.
+- [ ] Lock Windows while monitoring, then while the comets are visible. Unlock and verify a fresh adaptive delay both times.
 - [ ] Lock, sleep, wake and unlock in that order. The session must remain paused until unlocked. Repeat after switching users and with an external display unplugged during sleep.
 - [ ] Confirm Escape and Space work normally on each other display before and after resume. Check that holding Space during a transition leaves no stuck keys.
 - [ ] Run repeated start, sleep, resume and exit cycles. Check CPU, private memory and GDI handles in Task Manager. Check for leftover processes after both exit paths.
@@ -76,15 +83,15 @@ Record Windows build, monitor models, display topology, and any failures with th
 
 - [ ] Launch with a saved display while typing elsewhere. The notice must take no focus and disappear after four seconds.
 - [ ] Start now with the tray on the OLED. The menu release must leave the comets visible. Move deliberately to dismiss. Repeat with the tray on a different monitor.
-- [ ] Use Dismiss from another screen. Confirm a fresh two-minute delay.
-- [ ] Pause while active. Wait more than two minutes, lock and unlock. Confirm Paused until Resume. Verify a fresh two-minute delay after Resume.
+- [ ] Use Dismiss from another screen. Confirm a fresh adaptive delay.
+- [ ] Pause while active. Wait more than two minutes, lock and unlock. Confirm Paused until Resume. Verify a fresh adaptive delay after Resume.
 - [ ] Open Change display, Identify a different screen, then Cancel. Check that config.json and target are unchanged. Repeat with Use display and verify the new selection after restart. Restore your usual target.
 - [ ] Check pause across a display change. Test Cancel on initial setup and while waiting for a missing display.
 - [ ] Check the four tray icons on light and dark desktops at 100% and 150%. Test repeated transitions for leaked GDI or USER objects.
 
 ## Display picker and resources
 
-- [ ] Check About for v0.1.9 (rev. 3) and file properties for 0.1.9.3.
+- [ ] Check About for v0.1.10 (rev. 1) and file properties for 0.1.10.1.
 - [ ] Move the picker between 100%, 150% and 200% displays. Check scrolling, arrow keys, Tab, Identify, Enter and Escape. Cancel must leave the saved choice intact.
 - [ ] Try foreground windows split 60/40, 50/50 and 40/60. Move the pointer before starting the overlay. Verify typing in an empty text editor on the other display.
 - [ ] Compare a minute each of monitoring, active animation and pause. Run `.\tools\Measure-OLED.ps1 -Seconds 60` from PowerShell on the other display. Repeat after 20 start and dismiss cycles. Compare private memory and handles after warm-up. Inspect GDI and USER objects separately in Task Manager.
@@ -96,7 +103,7 @@ The optional Windows checks workflow runs only when started manually. It tests a
 - [ ] With OLED running, switch Windows from Light to Dark and back. Check the ring on the taskbar and in the overflow panel. Switch only the app theme and verify the ring still follows Windows.
 - [ ] Try a light and a dark contrast theme. Check the four symbols at 100%, 125%, 150% and 200% scaling. The Explorer file icon should stay the same.
 - [ ] Pause monitoring, restart Windows Explorer, then check that one icon returns with the correct symbol and tooltip. Resume and repeat while monitoring.
-- [ ] Compare About, the menu and the tooltip after changing displays or disconnecting the target. Check that the two-minute description agrees with activation.
+- [ ] Compare About, the menu and the tooltip after changing displays or disconnecting the target. Check that the adaptive timing description agrees with activation.
 - [ ] Repeat 20 theme and status changes. In Task Manager check USER and GDI counts after warm-up. Verify both exit paths.
 
 ## Display power
@@ -107,7 +114,7 @@ The optional Windows checks workflow runs only when started manually. It tests a
 
 ## Orbit Vector
 
-- [ ] Compare with v0.1.9 revision 2 at normal viewing distance. Check 3440 × 1440, then a 16:9 screen if available. Use the same panel settings for each comparison.
+- [ ] Compare with v0.1.9 revision 3 at normal viewing distance. Check 3440 × 1440, then a 16:9 screen if available. Use the same panel settings for each comparison.
 - [ ] Let several comets fade and respawn. Check for flicker, rectangular edges, color changes at crossings and trails left behind after motion.
 - [ ] Start, dismiss, pause and resume repeatedly. Check typing on the other display, lock and unlock, then verify both exit paths.
 - [ ] Compare the PowerShell samples above against the previous build on the same PC.

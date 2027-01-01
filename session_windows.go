@@ -69,7 +69,7 @@ func applySession(next sessionState) {
 		updateTrayStatus()
 		return
 	}
-	// Refresh geometry and require a fresh two minutes of inactivity.
+	// Refresh geometry and restart the adaptive delay.
 	handleDisplayChange()
 }
 
@@ -88,6 +88,7 @@ func startMonitoring() {
 }
 
 func stopMonitoring() {
+	state.idle = idleTracker{}
 	closeNotice()
 	state.guard = mouseGuard{}
 	if state.controller != 0 {
